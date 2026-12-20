@@ -12,11 +12,11 @@ on:
         type: boolean
         default: true
       publish_release:
-        description: "Also create a GitHub Release on this repository"
+        description: "Publish as a GitHub Release on this repo (enables in-app self-update)"
         type: boolean
-        default: false
+        default: true
       release_tag:
-        description: "Release tag name (used only when publish_release is checked, e.g. v0.10.0-personal.1)"
+        description: "Optional tag override (leave empty to use v<versionName> for in-app updater)"
         type: string
         default: ""
 
@@ -112,12 +112,12 @@ jobs:
 
           cp tsfunnel/libtsfunnel-arm64-v8a.so tsfunnel/libtsfunnel.so
           TARGET_ABI=arm64-v8a ./android-app/build.sh
-          cp android-app/build/droidpod.apk "dist/droidpod-v${version}-${short_sha}.apk"
+          cp android-app/build/droidpod.apk "dist/droidpod-v${version}.apk"
 
           if [ "${{ inputs.build_arm32 }}" = "true" ]; then
             cp tsfunnel/libtsfunnel-armeabi-v7a.so tsfunnel/libtsfunnel.so
             TARGET_ABI=armeabi-v7a ./android-app/build.sh
-            cp android-app/build/droidpod.apk "dist/droidpod-v${version}-${short_sha}-armeabi-v7a.apk"
+            cp android-app/build/droidpod.apk "dist/droidpod-v${version}-armeabi-v7a.apk"
           fi
 
           rm -f tsfunnel/libtsfunnel.so tsfunnel/libtsfunnel-arm64-v8a.so tsfunnel/libtsfunnel-armeabi-v7a.so
@@ -140,16 +140,23 @@ jobs:
           path: dist
           if-no-files-found: error
 
-      - name: Publish optional GitHub Release
+      - name: Publish GitHub Release (for in-app self-update)
         if: ${{ inputs.publish_release }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_INPUT: ${{ inputs.release_tag }}
         run: |
           set -euo pipefail
-          tag="${TAG_INPUT:-v${VERSION}-personal-${SHORT_SHA}}"
-          gh release create "$tag" dist/*.apk dist/SHA256SUMS.txt \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "DroidPod Personal $tag" \
-            --notes "Personally audited and signed build from commit \`$GITHUB_SHA\`."
+          tag="${TAG_INPUT:-v${VERSION}}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f "$tag" "$GITHUB_SHA"
+          git push -f origin "refs/tags/$tag"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$tag" dist/*.apk dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$tag" dist/*.apk dist/SHA256SUMS.txt \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "DroidPod $tag (Personal Signed)" \
+              --notes "Personally audited and signed build from commit \`$GITHUB_SHA\`."
+          fi
