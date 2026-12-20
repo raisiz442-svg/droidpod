@@ -12,7 +12,6 @@ import android.util.Log;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.InetAddress;
-import java.net.URI;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
@@ -27,10 +26,10 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Watches KakaoTalk notifications for a configured sender/room and sends
- * periodic ntfy push reminders while the notification remains unread.
+ * periodic Telegram Bot API reminders while the notification remains unread.
  *
  * <p>All cross-class state lives in {@link BridgeState} (never in public
- * mutable static fields). Private ntfy topics, full URLs, and message bodies
+ * mutable static fields). Bot tokens, chat IDs, full URLs, and message bodies
  * are never logged.
  */
 final class KakaoReminderWatcher {
@@ -174,28 +173,28 @@ final class KakaoReminderWatcher {
             }
             publishSnapshot();
 
-            String serverUrl = Prefs.kakaoReminderNtfyUrl(app);
-            String topic = Prefs.kakaoReminderNtfyTopic(app);
-            String endpoint = KakaoReminderCore.buildEndpointUrl(serverUrl, topic);
+            String botToken = Prefs.kakaoReminderTelegramToken(app);
+            String chatId = Prefs.kakaoReminderTelegramChatId(app);
+            String endpoint = KakaoReminderCore.buildSendMessageUrl(botToken, chatId);
             if (endpoint.isEmpty()) return;
 
             String sender = Prefs.kakaoReminderSender(app);
             boolean includePreview = Prefs.kakaoReminderIncludePreview(app);
-            String title = KakaoReminderCore.buildAlertTitle(sender);
-            String body = KakaoReminderCore.buildAlertBody(
-                    tick.repeatCount, tick.maxRepeats, tick.elapsedMinutes, includePreview, tick.preview);
+            String message = KakaoReminderCore.buildAlertMessage(
+                    sender, tick.repeatCount, tick.maxRepeats, tick.elapsedMinutes, includePreview, tick.preview);
 
-            reminderPool.execute(() -> deliverWithWakeLock(app, endpoint, title, body, false));
+            reminderPool.execute(() -> deliverWithWakeLock(app, endpoint, chatId, message, false));
         } catch (Exception e) {
             Log.w(TAG, "kakao_reminder alarm handling failed: " + e.getClass().getSimpleName());
         }
     }
 
-    /** Sends a test ntfy push synchronously. Call off the main thread. */
+    /** Sends a test Telegram message synchronously. Call off the main thread. */
     static boolean sendTestAlert(Context ctx) {
         Context app = ctx.getApplicationContext();
-        String endpoint = KakaoReminderCore.buildEndpointUrl(
-                Prefs.kakaoReminderNtfyUrl(app), Prefs.kakaoReminderNtfyTopic(app));
+        String botToken = Prefs.kakaoReminderTelegramToken(app);
+        String chatId = Prefs.kakaoReminderTelegramChatId(app);
+        String endpoint = KakaoReminderCore.buildSendMessageUrl(botToken, chatId);
         if (endpoint.isEmpty()) {
             String msg = app.getString(R.string.kakao_reminder_delivery_test_failed,
                     app.getString(R.string.kakao_reminder_error_invalid_target));
@@ -203,14 +202,13 @@ final class KakaoReminderWatcher {
             return false;
         }
         String sender = Prefs.kakaoReminderSender(app);
-        String title = KakaoReminderCore.buildAlertTitle(sender);
-        String body = KakaoReminderCore.buildTestBody(
+        String message = KakaoReminderCore.buildTestMessage(
                 sender, Prefs.kakaoReminderIntervalMinutes(app), Prefs.kakaoReminderMaxRepeats(app));
-        return deliver(app, endpoint, title, body, true);
+        return deliver(app, endpoint, chatId, message, true);
     }
 
     private static void deliverWithWakeLock(
-            Context app, String endpoint, String title, String body, boolean isTest) {
+            Context app, String endpoint, String chatId, String message, boolean isTest) {
         PowerManager.WakeLock wl = null;
         try {
             PowerManager pm = (PowerManager) app.getSystemService(Context.POWER_SERVICE);
@@ -219,7 +217,7 @@ final class KakaoReminderWatcher {
                 wl.setReferenceCounted(false);
                 wl.acquire(WAKE_LOCK_MS);
             }
-            deliver(app, endpoint, title, body, isTest);
+            deliver(app, endpoint, chatId, message, isTest);
         } finally {
             if (wl != null && wl.isHeld()) {
                 try {
@@ -230,18 +228,13 @@ final class KakaoReminderWatcher {
         }
     }
 
-    private static boolean deliver(Context app, String endpoint, String title, String body, boolean isTest) {
+    private static boolean deliver(Context app, String endpoint, String chatId, String message, boolean isTest) {
         boolean ok = false;
         int status = 0;
         String err = "";
-        String host = "";
         HttpURLConnection conn = null;
         try {
-            URI uri = new URI(endpoint);
-            host = uri.getHost() == null ? "" : uri.getHost();
-            if (!KakaoReminderCore.isSafeNtfyServerUrl(uri.getScheme() + "://" + uri.getRawAuthority())) {
-                err = app.getString(R.string.kakao_reminder_error_blocked_host);
-            } else if (resolvesToLocal(host)) {
+            if (resolvesToLocal(KakaoReminderCore.TELEGRAM_API_HOST)) {
                 err = app.getString(R.string.kakao_reminder_error_blocked_host);
             } else {
                 conn = (HttpURLConnection) new URL(endpoint).openConnection();
@@ -250,11 +243,10 @@ final class KakaoReminderWatcher {
                 conn.setReadTimeout(READ_TIMEOUT_MS);
                 conn.setRequestMethod("POST");
                 conn.setDoOutput(true);
-                conn.setRequestProperty("Title", KakaoReminderCore.encodeHeaderValue(title));
-                conn.setRequestProperty("Priority", "high");
-                conn.setRequestProperty("Content-Type", "text/plain; charset=utf-8");
+                conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
 
-                byte[] payload = body.getBytes(StandardCharsets.UTF_8);
+                String json = KakaoReminderCore.buildTelegramPayloadJson(chatId, message);
+                byte[] payload = json.getBytes(StandardCharsets.UTF_8);
                 conn.setFixedLengthStreamingMode(payload.length);
                 try (OutputStream os = conn.getOutputStream()) {
                     os.write(payload);
@@ -269,11 +261,11 @@ final class KakaoReminderWatcher {
             if (conn != null) conn.disconnect();
         }
 
-        // Log host and status only; never log topic, path, or message text.
+        // Log fixed host and status only; never log bot token, chat ID, or message text.
         if (ok) {
-            Log.i(TAG, "kakao_reminder push host=" + host + " status=" + status);
+            Log.i(TAG, "kakao_reminder telegram host=" + KakaoReminderCore.TELEGRAM_API_HOST + " status=" + status);
         } else {
-            Log.w(TAG, "kakao_reminder push failed host=" + host + " err=" + err);
+            Log.w(TAG, "kakao_reminder telegram failed host=" + KakaoReminderCore.TELEGRAM_API_HOST + " err=" + err);
         }
 
         String line = formatDeliveryLine(app, isTest, ok, status, err);
@@ -282,10 +274,9 @@ final class KakaoReminderWatcher {
     }
 
     private static boolean resolvesToLocal(String host) {
-        if (KakaoReminderCore.isBlockedHost(host)) return true;
         try {
             InetAddress[] addrs = InetAddress.getAllByName(host);
-            if (addrs == null || addrs.length == 0) return true;
+            if (addrs == null || addrs.length == 0) return false;
             for (InetAddress addr : addrs) {
                 if (addr.isLoopbackAddress() || addr.isAnyLocalAddress()) return true;
             }
@@ -365,8 +356,8 @@ final class KakaoReminderWatcher {
 
     private static boolean isConfiguredAndEnabled(Context app) {
         if (!Prefs.kakaoReminderEnabled(app)) return false;
-        return !KakaoReminderCore.buildEndpointUrl(
-                Prefs.kakaoReminderNtfyUrl(app), Prefs.kakaoReminderNtfyTopic(app)).isEmpty();
+        return !KakaoReminderCore.buildSendMessageUrl(
+                Prefs.kakaoReminderTelegramToken(app), Prefs.kakaoReminderTelegramChatId(app)).isEmpty();
     }
 
     private static boolean matches(StatusBarNotification sbn, String targetSender) {

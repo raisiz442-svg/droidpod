@@ -208,8 +208,8 @@ public class MainActivity extends Activity {
     private TextView kakaoReminderBadge;
     private Switch kakaoReminderEnableSwitch;
     private EditText kakaoReminderSenderInput;
-    private EditText kakaoReminderUrlInput;
-    private EditText kakaoReminderTopicInput;
+    private EditText kakaoReminderTokenInput;
+    private EditText kakaoReminderChatIdInput;
     private EditText kakaoReminderIntervalInput;
     private EditText kakaoReminderMaxRepeatsInput;
     private Switch kakaoReminderPreviewSwitch;
@@ -2429,22 +2429,24 @@ public class MainActivity extends Activity {
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         card.addView(kakaoReminderSenderInput, fieldParams());
 
-        card.addView(text(getString(R.string.settings_kakao_reminder_url_label), 13, TEXT_DIM, true),
+        card.addView(text(getString(R.string.settings_kakao_reminder_token_label), 13, TEXT_DIM, true),
                 topMargin(12));
-        // Visible-password keeps the URL readable here while PhoneAccessibilityService
+        // Password input masks the Bot Token on screen and prevents PhoneAccessibilityService
+        // from reading it back to remote clients.
+        kakaoReminderTokenInput = field(Prefs.kakaoReminderTelegramToken(this),
+                getString(R.string.settings_kakao_reminder_token_hint),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        card.addView(kakaoReminderTokenInput, fieldParams());
+
+        card.addView(text(getString(R.string.settings_kakao_reminder_chat_id_label), 13, TEXT_DIM, true),
+                topMargin(12));
+        // Visible-password keeps the Chat ID readable here while PhoneAccessibilityService
         // treats it as a password field and never reads it back to remote clients.
-        kakaoReminderUrlInput = field(Prefs.kakaoReminderNtfyUrl(this),
-                getString(R.string.settings_kakao_reminder_url_hint),
+        kakaoReminderChatIdInput = field(Prefs.kakaoReminderTelegramChatId(this),
+                getString(R.string.settings_kakao_reminder_chat_id_hint),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
                         | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        card.addView(kakaoReminderUrlInput, fieldParams());
-
-        card.addView(text(getString(R.string.settings_kakao_reminder_topic_label), 13, TEXT_DIM, true),
-                topMargin(12));
-        kakaoReminderTopicInput = field(Prefs.kakaoReminderNtfyTopic(this),
-                getString(R.string.settings_kakao_reminder_topic_hint),
-                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        card.addView(kakaoReminderTopicInput, fieldParams());
+        card.addView(kakaoReminderChatIdInput, fieldParams());
 
         LinearLayout numRow = new LinearLayout(this);
         numRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -2497,35 +2499,35 @@ public class MainActivity extends Activity {
     private boolean saveKakaoReminder(boolean announce) {
         boolean wantEnabled = kakaoReminderEnableSwitch.isChecked();
         String sender = KakaoReminderCore.normalizeSender(kakaoReminderSenderInput.getText().toString());
-        String serverUrl = KakaoReminderCore.normalizeServerUrl(kakaoReminderUrlInput.getText().toString());
-        String topic = KakaoReminderCore.normalizeTopic(kakaoReminderTopicInput.getText().toString());
+        String botToken = KakaoReminderCore.normalizeBotToken(kakaoReminderTokenInput.getText().toString());
+        String chatId = KakaoReminderCore.normalizeChatId(kakaoReminderChatIdInput.getText().toString());
         int interval = parsePositiveInt(kakaoReminderIntervalInput.getText().toString(),
                 KakaoReminderCore.DEFAULT_INTERVAL_MINUTES);
         int maxRepeats = parsePositiveInt(kakaoReminderMaxRepeatsInput.getText().toString(),
                 KakaoReminderCore.DEFAULT_MAX_REPEATS);
         boolean includePreview = kakaoReminderPreviewSwitch.isChecked();
 
-        if (!KakaoReminderCore.isSafeNtfyServerUrl(serverUrl)) {
-            Toast.makeText(this, R.string.toast_kakao_reminder_url_invalid, Toast.LENGTH_SHORT).show();
+        if (!botToken.isEmpty() && !KakaoReminderCore.isValidBotToken(botToken)) {
+            Toast.makeText(this, R.string.toast_kakao_reminder_token_invalid, Toast.LENGTH_SHORT).show();
             return false;
         }
-        if (!topic.isEmpty() && !KakaoReminderCore.isValidTopic(topic)) {
-            Toast.makeText(this, R.string.toast_kakao_reminder_topic_invalid, Toast.LENGTH_SHORT).show();
+        if (!chatId.isEmpty() && !KakaoReminderCore.isValidChatId(chatId)) {
+            Toast.makeText(this, R.string.toast_kakao_reminder_chat_id_invalid, Toast.LENGTH_SHORT).show();
             return false;
         }
-        if (wantEnabled && topic.isEmpty()) {
-            Toast.makeText(this, R.string.toast_kakao_reminder_add_topic_first, Toast.LENGTH_SHORT).show();
+        if (wantEnabled && (botToken.isEmpty() || chatId.isEmpty())) {
+            Toast.makeText(this, R.string.toast_kakao_reminder_add_telegram_first, Toast.LENGTH_SHORT).show();
             return false;
         }
 
-        Prefs.saveKakaoReminder(this, wantEnabled, sender, serverUrl, topic, interval, maxRepeats, includePreview);
+        Prefs.saveKakaoReminder(this, wantEnabled, sender, botToken, chatId, interval, maxRepeats, includePreview);
         kakaoReminderSenderInput.setText(Prefs.kakaoReminderSender(this));
-        kakaoReminderUrlInput.setText(Prefs.kakaoReminderNtfyUrl(this));
-        kakaoReminderTopicInput.setText(Prefs.kakaoReminderNtfyTopic(this));
+        kakaoReminderTokenInput.setText(Prefs.kakaoReminderTelegramToken(this));
+        kakaoReminderChatIdInput.setText(Prefs.kakaoReminderTelegramChatId(this));
         kakaoReminderIntervalInput.setText(String.valueOf(Prefs.kakaoReminderIntervalMinutes(this)));
         kakaoReminderMaxRepeatsInput.setText(String.valueOf(Prefs.kakaoReminderMaxRepeats(this)));
         for (EditText e : new EditText[] {
-                kakaoReminderSenderInput, kakaoReminderUrlInput, kakaoReminderTopicInput,
+                kakaoReminderSenderInput, kakaoReminderTokenInput, kakaoReminderChatIdInput,
                 kakaoReminderIntervalInput, kakaoReminderMaxRepeatsInput}) {
             e.clearFocus();
         }
@@ -2538,11 +2540,12 @@ public class MainActivity extends Activity {
         return true;
     }
 
-    /** Saves fields first, then sends a test ntfy push on a background thread. */
+    /** Saves fields first, then sends a test Telegram alert on a background thread. */
     private void sendTestKakaoReminder() {
         if (kakaoReminderTesting || !saveKakaoReminder(false)) return;
-        if (Prefs.kakaoReminderNtfyTopic(this).isEmpty()) {
-            Toast.makeText(this, R.string.toast_kakao_reminder_add_topic_first, Toast.LENGTH_SHORT).show();
+        if (Prefs.kakaoReminderTelegramToken(this).isEmpty()
+                || Prefs.kakaoReminderTelegramChatId(this).isEmpty()) {
+            Toast.makeText(this, R.string.toast_kakao_reminder_add_telegram_first, Toast.LENGTH_SHORT).show();
             return;
         }
         kakaoReminderTesting = true;

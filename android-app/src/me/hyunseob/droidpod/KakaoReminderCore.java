@@ -1,21 +1,18 @@
 package me.hyunseob.droidpod;
 
-import java.net.URI;
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.LinkedHashSet;
-import java.util.Locale;
 import java.util.Set;
 
 /**
- * Pure-Java matching, scheduling state machine, URL validation, and RFC 2047
- * header encoding for the KakaoTalk unreplied-message reminder watcher.
+ * Pure-Java matching, scheduling state machine, Telegram Bot API validation,
+ * and JSON payload builder for the KakaoTalk unreplied-message reminder watcher.
  * Keeps no Android SDK imports so it runs in {@code android-app/test.sh}.
  */
 final class KakaoReminderCore {
     static final String KAKAO_PACKAGE = "com.kakao.talk";
     static final String DEFAULT_SENDER = "공주님";
-    static final String DEFAULT_NTFY_URL = "https://ntfy.sh";
+    static final String TELEGRAM_API_HOST = "api.telegram.org";
+    static final String TELEGRAM_API_BASE = "https://api.telegram.org";
     static final int DEFAULT_INTERVAL_MINUTES = 5;
     static final int DEFAULT_MAX_REPEATS = 6;
     static final int MIN_INTERVAL_MINUTES = 1;
@@ -40,15 +37,12 @@ final class KakaoReminderCore {
         return s.isEmpty() ? DEFAULT_SENDER : s;
     }
 
-    static String normalizeServerUrl(String url) {
-        String s = safeTrim(url);
-        if (s.isEmpty()) return DEFAULT_NTFY_URL;
-        while (s.endsWith("/")) s = s.substring(0, s.length() - 1);
-        return s;
+    static String normalizeBotToken(String token) {
+        return safeTrim(token);
     }
 
-    static String normalizeTopic(String topic) {
-        return safeTrim(topic);
+    static String normalizeChatId(String chatId) {
+        return safeTrim(chatId);
     }
 
     /**
@@ -87,77 +81,21 @@ final class KakaoReminderCore {
     }
 
     /**
-     * Validates an ntfy server base URL: http(s) only, no userinfo, no control
-     * characters, and never pointing at loopback or unspecified addresses.
+     * Validates a Telegram Bot API token ({@code <digits>:<secret>}).
+     * Disallows slashes, whitespace, query characters, or control characters
+     * so it can never alter the request path or host.
      */
-    static boolean isSafeNtfyServerUrl(String rawUrl) {
-        String url = safeTrim(rawUrl);
-        if (url.isEmpty() || url.length() > 512) return false;
-        for (int i = 0; i < url.length(); i++) {
-            char c = url.charAt(i);
-            if (c <= 0x20 || c >= 0x7f || c == '\\') return false;
+    static boolean isValidBotToken(String rawToken) {
+        String t = safeTrim(rawToken);
+        if (t.length() < 10 || t.length() > 128) return false;
+        int colon = t.indexOf(':');
+        if (colon <= 0 || colon >= t.length() - 1) return false;
+        if (t.indexOf(':', colon + 1) >= 0) return false;
+        for (int i = 0; i < colon; i++) {
+            char c = t.charAt(i);
+            if (c < '0' || c > '9') return false;
         }
-        try {
-            URI u = new URI(url);
-            String scheme = u.getScheme();
-            if (scheme == null) return false;
-            if (!"http".equalsIgnoreCase(scheme) && !"https".equalsIgnoreCase(scheme)) return false;
-            if (u.getRawUserInfo() != null) return false;
-            if (u.getRawQuery() != null || u.getRawFragment() != null) return false;
-            String host = u.getHost();
-            if (host == null || host.isEmpty()) return false;
-            return !isBlockedHost(host);
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
-    /** Rejects loopback and unspecified hosts so ntfy can never hit local DroidPod ports. */
-    static boolean isBlockedHost(String host) {
-        if (host == null) return true;
-        String h = host.trim().toLowerCase(Locale.ROOT);
-        if (h.startsWith("[") && h.endsWith("]")) {
-            h = h.substring(1, h.length() - 1);
-        }
-        while (h.endsWith(".")) {
-            h = h.substring(0, h.length() - 1);
-        }
-        if (h.isEmpty()) return true;
-        if ("localhost".equals(h) || h.endsWith(".localhost") || "localhost.localdomain".equals(h)) {
-            return true;
-        }
-        if ("0.0.0.0".equals(h) || "::".equals(h) || "::1".equals(h)
-                || "0:0:0:0:0:0:0:0".equals(h) || "0:0:0:0:0:0:0:1".equals(h)) {
-            return true;
-        }
-        if (h.startsWith("127.") || h.startsWith("::ffff:127.") || "::ffff:0.0.0.0".equals(h)) {
-            return true;
-        }
-        // Decimal/octal/hex integer IPv4 encodings (e.g. 2130706433 or 0x7f000001).
-        if (isSingleNumberHost(h)) return true;
-        return false;
-    }
-
-    private static boolean isSingleNumberHost(String h) {
-        if (h.indexOf('.') >= 0 || h.indexOf(':') >= 0) return false;
-        if (h.startsWith("0x")) {
-            if (h.length() <= 2) return false;
-            for (int i = 2; i < h.length(); i++) {
-                if (Character.digit(h.charAt(i), 16) < 0) return false;
-            }
-            return true;
-        }
-        for (int i = 0; i < h.length(); i++) {
-            if (h.charAt(i) < '0' || h.charAt(i) > '9') return false;
-        }
-        return true;
-    }
-
-    /** Validates an ntfy topic name (ASCII letters, digits, '-' and '_' only). */
-    static boolean isValidTopic(String rawTopic) {
-        String t = safeTrim(rawTopic);
-        if (t.isEmpty() || t.length() > 128) return false;
-        for (int i = 0; i < t.length(); i++) {
+        for (int i = colon + 1; i < t.length(); i++) {
             char c = t.charAt(i);
             boolean ok = (c >= 'a' && c <= 'z')
                     || (c >= 'A' && c <= 'Z')
@@ -168,48 +106,83 @@ final class KakaoReminderCore {
         return true;
     }
 
-    /** Builds {@code {server}/{topic}} when both are valid, or {@code ""} otherwise. */
-    static String buildEndpointUrl(String serverUrl, String topic) {
-        String base = normalizeServerUrl(serverUrl);
-        String t = normalizeTopic(topic);
-        if (!isSafeNtfyServerUrl(base) || !isValidTopic(t)) return "";
-        return base + "/" + t;
+    /**
+     * Validates a Telegram chat_id: numeric ID (positive or negative for groups/channels)
+     * or {@code @channelusername}.
+     */
+    static boolean isValidChatId(String rawChatId) {
+        String id = safeTrim(rawChatId);
+        if (id.isEmpty() || id.length() > 64) return false;
+        if (id.startsWith("@")) {
+            if (id.length() < 6 || id.length() > 33) return false;
+            for (int i = 1; i < id.length(); i++) {
+                char c = id.charAt(i);
+                boolean ok = (c >= 'a' && c <= 'z')
+                        || (c >= 'A' && c <= 'Z')
+                        || (c >= '0' && c <= '9')
+                        || c == '_';
+                if (!ok) return false;
+            }
+            return true;
+        }
+        int start = id.startsWith("-") ? 1 : 0;
+        if (start >= id.length()) return false;
+        for (int i = start; i < id.length(); i++) {
+            char c = id.charAt(i);
+            if (c < '0' || c > '9') return false;
+        }
+        return true;
     }
 
-    /**
-     * Encodes HTTP header values containing non-ASCII characters using RFC 2047
-     * UTF-8 Base64 ({@code =?UTF-8?B?...?=}) so {@code HttpURLConnection} never
-     * rejects or mangles Korean titles while ntfy decodes them cleanly.
-     */
-    static String encodeHeaderValue(String value) {
-        if (value == null) return "";
-        String cleaned = value.replace("\r", "").replace("\n", "").trim();
-        if (cleaned.isEmpty()) return "";
-        boolean ascii = true;
-        for (int i = 0; i < cleaned.length(); i++) {
-            char c = cleaned.charAt(i);
-            if (c < 0x20 || c > 0x7E) {
-                ascii = false;
-                break;
+    /** Builds {@code https://api.telegram.org/bot<token>/sendMessage} when both token and chat ID are valid. */
+    static String buildSendMessageUrl(String botToken, String chatId) {
+        String t = normalizeBotToken(botToken);
+        String c = normalizeChatId(chatId);
+        if (!isValidBotToken(t) || !isValidChatId(c)) return "";
+        return TELEGRAM_API_BASE + "/bot" + t + "/sendMessage";
+    }
+
+    /** Builds the JSON body {@code {"chat_id":"...","text":"..."}} with proper JSON escaping. */
+    static String buildTelegramPayloadJson(String chatId, String message) {
+        return "{\"chat_id\":" + jsonQuote(normalizeChatId(chatId))
+                + ",\"text\":" + jsonQuote(message == null ? "" : message) + "}";
+    }
+
+    private static String jsonQuote(String s) {
+        StringBuilder sb = new StringBuilder(s.length() + 8);
+        sb.append('"');
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '"': sb.append("\\\""); break;
+                case '\\': sb.append("\\\\"); break;
+                case '\b': sb.append("\\b"); break;
+                case '\f': sb.append("\\f"); break;
+                case '\n': sb.append("\\n"); break;
+                case '\r': sb.append("\\r"); break;
+                case '\t': sb.append("\\t"); break;
+                default:
+                    if (c < 0x20) {
+                        sb.append(String.format("\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
             }
         }
-        if (ascii) return cleaned;
-        String b64 = Base64.getEncoder().encodeToString(cleaned.getBytes(StandardCharsets.UTF_8));
-        return "=?UTF-8?B?" + b64 + "?=";
+        sb.append('"');
+        return sb.toString();
     }
 
-    static String buildAlertTitle(String sender) {
-        return normalizeSender(sender) + " 카톡 미답장";
-    }
-
-    static String buildAlertBody(
+    static String buildAlertMessage(
+            String sender,
             int repeatCount,
             int maxRepeats,
             long elapsedMinutes,
             boolean includePreview,
             String preview) {
         long mins = Math.max(1L, elapsedMinutes);
-        String body = mins + "분째 미확인 (" + repeatCount + "/" + maxRepeats + ") · " + mins + "분 경과";
+        String header = normalizeSender(sender) + " 카톡 미답장";
+        String body = header + "\n" + mins + "분째 미확인 (" + repeatCount + "/" + maxRepeats + ") · " + mins + "분 경과";
         if (includePreview) {
             String p = safeTrim(preview);
             if (!p.isEmpty()) {
@@ -219,8 +192,8 @@ final class KakaoReminderCore {
         return body;
     }
 
-    static String buildTestBody(String sender, int intervalMinutes, int maxRepeats) {
-        return normalizeSender(sender) + " 리마인더 테스트 · "
+    static String buildTestMessage(String sender, int intervalMinutes, int maxRepeats) {
+        return normalizeSender(sender) + " 카톡 미답장 리마인더 테스트\n"
                 + clampIntervalMinutes(intervalMinutes) + "분 간격, 최대 "
                 + clampMaxRepeats(maxRepeats) + "회";
     }

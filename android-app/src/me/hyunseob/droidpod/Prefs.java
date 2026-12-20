@@ -60,15 +60,15 @@ final class Prefs {
     /** KakaoTalk unreplied-message reminder settings. */
     static final String KEY_KAKAO_REMINDER_ENABLED = "kakao_reminder_enabled";
     static final String KEY_KAKAO_REMINDER_SENDER = "kakao_reminder_sender";
-    static final String KEY_KAKAO_REMINDER_NTFY_URL = "kakao_reminder_ntfy_url";
-    static final String KEY_KAKAO_REMINDER_NTFY_TOPIC = "kakao_reminder_ntfy_topic";
+    static final String KEY_KAKAO_REMINDER_TELEGRAM_TOKEN = "kakao_reminder_telegram_token";
+    static final String KEY_KAKAO_REMINDER_TELEGRAM_CHAT_ID = "kakao_reminder_telegram_chat_id";
     static final String KEY_KAKAO_REMINDER_INTERVAL_MIN = "kakao_reminder_interval_min";
     static final String KEY_KAKAO_REMINDER_MAX_REPEATS = "kakao_reminder_max_repeats";
     static final String KEY_KAKAO_REMINDER_INCLUDE_PREVIEW = "kakao_reminder_include_preview";
     private static volatile Pattern pairingCodePattern;
     /** The saved webhook URL and signing secret, blanked out of DroidPod's own screen like the code. */
     private static volatile String[] webhookRedactions = new String[0];
-    /** The saved ntfy topic and custom endpoint, blanked out of DroidPod's own screen like webhook secrets. */
+    /** The saved Telegram bot token and chat ID, blanked out of DroidPod's own screen like webhook secrets. */
     private static volatile String[] reminderRedactions = new String[0];
 
     /** The 6-digit code a client must enter on the OAuth consent page. Created on first use. */
@@ -285,8 +285,9 @@ final class Prefs {
 
     static boolean kakaoReminderEnabled(Context ctx) {
         SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        String topic = sp.getString(KEY_KAKAO_REMINDER_NTFY_TOPIC, "").trim();
-        if (topic.isEmpty()) return false;
+        String token = KakaoReminderCore.normalizeBotToken(sp.getString(KEY_KAKAO_REMINDER_TELEGRAM_TOKEN, ""));
+        String chatId = KakaoReminderCore.normalizeChatId(sp.getString(KEY_KAKAO_REMINDER_TELEGRAM_CHAT_ID, ""));
+        if (token.isEmpty() || chatId.isEmpty()) return false;
         return sp.getBoolean(KEY_KAKAO_REMINDER_ENABLED, false);
     }
 
@@ -296,22 +297,20 @@ final class Prefs {
         return KakaoReminderCore.normalizeSender(s);
     }
 
-    static String kakaoReminderNtfyUrl(Context ctx) {
+    static String kakaoReminderTelegramToken(Context ctx) {
         SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        String url = KakaoReminderCore.normalizeServerUrl(
-                sp.getString(KEY_KAKAO_REMINDER_NTFY_URL, KakaoReminderCore.DEFAULT_NTFY_URL));
-        String topic = KakaoReminderCore.normalizeTopic(sp.getString(KEY_KAKAO_REMINDER_NTFY_TOPIC, ""));
-        rememberReminderForRedaction(url, topic);
-        return url;
+        String token = KakaoReminderCore.normalizeBotToken(sp.getString(KEY_KAKAO_REMINDER_TELEGRAM_TOKEN, ""));
+        String chatId = KakaoReminderCore.normalizeChatId(sp.getString(KEY_KAKAO_REMINDER_TELEGRAM_CHAT_ID, ""));
+        rememberReminderForRedaction(token, chatId);
+        return token;
     }
 
-    static String kakaoReminderNtfyTopic(Context ctx) {
+    static String kakaoReminderTelegramChatId(Context ctx) {
         SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-        String url = KakaoReminderCore.normalizeServerUrl(
-                sp.getString(KEY_KAKAO_REMINDER_NTFY_URL, KakaoReminderCore.DEFAULT_NTFY_URL));
-        String topic = KakaoReminderCore.normalizeTopic(sp.getString(KEY_KAKAO_REMINDER_NTFY_TOPIC, ""));
-        rememberReminderForRedaction(url, topic);
-        return topic;
+        String token = KakaoReminderCore.normalizeBotToken(sp.getString(KEY_KAKAO_REMINDER_TELEGRAM_TOKEN, ""));
+        String chatId = KakaoReminderCore.normalizeChatId(sp.getString(KEY_KAKAO_REMINDER_TELEGRAM_CHAT_ID, ""));
+        rememberReminderForRedaction(token, chatId);
+        return chatId;
     }
 
     static int kakaoReminderIntervalMinutes(Context ctx) {
@@ -331,14 +330,12 @@ final class Prefs {
                 .getBoolean(KEY_KAKAO_REMINDER_INCLUDE_PREVIEW, false);
     }
 
-    private static void rememberReminderForRedaction(String serverUrl, String topic) {
+    private static void rememberReminderForRedaction(String botToken, String chatId) {
         List<String> out = new ArrayList<>();
-        if (topic.length() >= 4) out.add(topic);
-        String endpoint = KakaoReminderCore.buildEndpointUrl(serverUrl, topic);
+        if (botToken.length() >= 4) out.add(botToken);
+        if (chatId.length() >= 4) out.add(chatId);
+        String endpoint = KakaoReminderCore.buildSendMessageUrl(botToken, chatId);
         if (endpoint.length() >= 4) out.add(endpoint);
-        if (!KakaoReminderCore.DEFAULT_NTFY_URL.equals(serverUrl) && serverUrl.length() >= 4) {
-            out.add(serverUrl);
-        }
         reminderRedactions = out.toArray(new String[0]);
     }
 
@@ -346,24 +343,24 @@ final class Prefs {
             Context ctx,
             boolean enabled,
             String sender,
-            String ntfyUrl,
-            String topic,
+            String botToken,
+            String chatId,
             int intervalMinutes,
             int maxRepeats,
             boolean includePreview) {
         String cleanSender = KakaoReminderCore.normalizeSender(sender);
-        String cleanUrl = KakaoReminderCore.normalizeServerUrl(ntfyUrl);
-        String cleanTopic = KakaoReminderCore.normalizeTopic(topic);
+        String cleanToken = KakaoReminderCore.normalizeBotToken(botToken);
+        String cleanChatId = KakaoReminderCore.normalizeChatId(chatId);
         int cleanInterval = KakaoReminderCore.clampIntervalMinutes(intervalMinutes);
         int cleanRepeats = KakaoReminderCore.clampMaxRepeats(maxRepeats);
-        boolean actualEnabled = enabled && !cleanTopic.isEmpty();
+        boolean actualEnabled = enabled && !cleanToken.isEmpty() && !cleanChatId.isEmpty();
 
-        rememberReminderForRedaction(cleanUrl, cleanTopic);
+        rememberReminderForRedaction(cleanToken, cleanChatId);
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
                 .putBoolean(KEY_KAKAO_REMINDER_ENABLED, actualEnabled)
                 .putString(KEY_KAKAO_REMINDER_SENDER, cleanSender)
-                .putString(KEY_KAKAO_REMINDER_NTFY_URL, cleanUrl)
-                .putString(KEY_KAKAO_REMINDER_NTFY_TOPIC, cleanTopic)
+                .putString(KEY_KAKAO_REMINDER_TELEGRAM_TOKEN, cleanToken)
+                .putString(KEY_KAKAO_REMINDER_TELEGRAM_CHAT_ID, cleanChatId)
                 .putInt(KEY_KAKAO_REMINDER_INTERVAL_MIN, cleanInterval)
                 .putInt(KEY_KAKAO_REMINDER_MAX_REPEATS, cleanRepeats)
                 .putBoolean(KEY_KAKAO_REMINDER_INCLUDE_PREVIEW, includePreview)
@@ -373,7 +370,7 @@ final class Prefs {
             bs.kakaoReminderLastOk = true;
         });
         KakaoReminderWatcher.onSettingsChanged(ctx);
-        // Never log topic, URL, or sender name.
+        // Never log bot token, chat ID, or sender name.
         Log.i(TAG, "kakao_reminder enabled=" + actualEnabled
                 + " interval=" + cleanInterval + " max=" + cleanRepeats + " preview=" + includePreview);
     }

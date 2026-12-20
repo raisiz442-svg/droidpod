@@ -1,7 +1,5 @@
 package me.hyunseob.droidpod;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Base64;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
@@ -13,8 +11,8 @@ final class KakaoReminderCoreTest {
         removalCancelsWhenLastKeyGone();
         maxRepeatsStopsLoop();
         reconcileActiveKeys();
-        urlAndTopicValidation();
-        headerEncodingAndBodyFormatting();
+        telegramTokenAndChatIdValidation();
+        telegramPayloadAndMessageFormatting();
     }
 
     private static void senderMatching() {
@@ -119,46 +117,46 @@ final class KakaoReminderCoreTest {
         Check.that(!session.snapshot().watching, "reconcile cleared session");
     }
 
-    private static void urlAndTopicValidation() {
-        Check.that(KakaoReminderCore.isSafeNtfyServerUrl("https://ntfy.sh"), "allows https://ntfy.sh");
-        Check.that(KakaoReminderCore.isSafeNtfyServerUrl("https://ntfy.example.com:8443"), "allows custom https host");
-        Check.that(!KakaoReminderCore.isSafeNtfyServerUrl("ftp://ntfy.sh"), "blocks non-http scheme");
-        Check.that(!KakaoReminderCore.isSafeNtfyServerUrl("http://127.0.0.1:18787"), "blocks 127.0.0.1:18787");
-        Check.that(!KakaoReminderCore.isSafeNtfyServerUrl("http://127.0.0.1:18788"), "blocks 127.0.0.1:18788");
-        Check.that(!KakaoReminderCore.isSafeNtfyServerUrl("http://localhost:8080"), "blocks localhost");
-        Check.that(!KakaoReminderCore.isSafeNtfyServerUrl("http://[::1]:18787"), "blocks IPv6 loopback");
-        Check.that(!KakaoReminderCore.isSafeNtfyServerUrl("http://0.0.0.0:18787"), "blocks unspecified IPv4");
-        Check.that(!KakaoReminderCore.isSafeNtfyServerUrl("http://2130706433:18787"), "blocks decimal loopback");
-        Check.that(!KakaoReminderCore.isSafeNtfyServerUrl("https://user:pass@ntfy.sh"), "blocks userinfo");
+    private static void telegramTokenAndChatIdValidation() {
+        String validToken = "123456789:ABCdef_GHI-jkl0123456789";
+        Check.that(KakaoReminderCore.isValidBotToken(validToken), "allows valid Telegram bot token");
+        Check.that(!KakaoReminderCore.isValidBotToken(""), "rejects empty token");
+        Check.that(!KakaoReminderCore.isValidBotToken("abc:defghijkl"), "rejects non-numeric bot id");
+        Check.that(!KakaoReminderCore.isValidBotToken("123456789:abc/def"), "rejects slash in token");
+        Check.that(!KakaoReminderCore.isValidBotToken("123456789:abc?x=1"), "rejects query in token");
+        Check.that(!KakaoReminderCore.isValidBotToken("123456789:abc:def"), "rejects extra colon");
 
-        Check.that(KakaoReminderCore.isValidTopic("my_private-topic_123"), "allows valid topic");
-        Check.that(!KakaoReminderCore.isValidTopic(""), "rejects empty topic");
-        Check.that(!KakaoReminderCore.isValidTopic("a/b"), "rejects slash in topic");
-        Check.that(!KakaoReminderCore.isValidTopic("topic?x=1"), "rejects query in topic");
-        Check.eq("https://ntfy.sh/secret_123",
-                KakaoReminderCore.buildEndpointUrl("https://ntfy.sh/", "secret_123"),
-                "builds normalized endpoint");
-        Check.eq("", KakaoReminderCore.buildEndpointUrl("http://127.0.0.1:18787", "secret_123"),
-                "refuses loopback endpoint");
+        Check.that(KakaoReminderCore.isValidChatId("123456789"), "allows positive numeric chat ID");
+        Check.that(KakaoReminderCore.isValidChatId("-1001234567890"), "allows negative group/channel chat ID");
+        Check.that(KakaoReminderCore.isValidChatId("@my_alert_channel"), "allows @channel username");
+        Check.that(!KakaoReminderCore.isValidChatId(""), "rejects empty chat ID");
+        Check.that(!KakaoReminderCore.isValidChatId("-"), "rejects bare minus");
+        Check.that(!KakaoReminderCore.isValidChatId("@ab"), "rejects too-short @channel");
+        Check.that(!KakaoReminderCore.isValidChatId("123 456"), "rejects whitespace in chat ID");
+
+        Check.eq("https://api.telegram.org/bot" + validToken + "/sendMessage",
+                KakaoReminderCore.buildSendMessageUrl(" " + validToken + " ", "123456789"),
+                "builds Telegram sendMessage URL");
+        Check.eq("", KakaoReminderCore.buildSendMessageUrl("bad/token", "123456789"),
+                "refuses invalid token");
+        Check.eq("", KakaoReminderCore.buildSendMessageUrl(validToken, "bad chat"),
+                "refuses invalid chat ID");
     }
 
-    private static void headerEncodingAndBodyFormatting() {
-        Check.eq("Alert Title", KakaoReminderCore.encodeHeaderValue("Alert Title"),
-                "ASCII header stays plain");
-        String title = KakaoReminderCore.buildAlertTitle("공주님");
-        String encoded = KakaoReminderCore.encodeHeaderValue(title);
-        Check.that(encoded.startsWith("=?UTF-8?B?") && encoded.endsWith("?="),
-                "Korean header uses RFC 2047 UTF-8 Base64");
-        String b64 = encoded.substring("=?UTF-8?B?".length(), encoded.length() - "?=".length());
-        String decoded = new String(Base64.getDecoder().decode(b64), StandardCharsets.UTF_8);
-        Check.eq("공주님 카톡 미답장", decoded, "RFC 2047 round-trip matches Korean title");
-
-        String noPreview = KakaoReminderCore.buildAlertBody(1, 6, 5, false, "비밀 내용");
+    private static void telegramPayloadAndMessageFormatting() {
+        String noPreview = KakaoReminderCore.buildAlertMessage("공주님", 1, 6, 5, false, "비밀 내용");
+        Check.that(noPreview.startsWith("공주님 카톡 미답장\n"), "message starts with sender header");
         Check.that(!noPreview.contains("비밀 내용"), "preview omitted when toggle off");
         Check.that(noPreview.contains("(1/6)") && noPreview.contains("5분 경과"),
-                "body contains repeat count and elapsed minutes");
+                "message contains repeat count and elapsed minutes");
 
-        String withPreview = KakaoReminderCore.buildAlertBody(2, 6, 10, true, "밥 먹었어?");
-        Check.that(withPreview.contains("밥 먹었어?"), "preview included when toggle on");
+        String withPreview = KakaoReminderCore.buildAlertMessage("공주님", 2, 6, 10, true, "밥 \"먹었어\"?");
+        Check.that(withPreview.contains("밥 \"먹었어\"?"), "preview included when toggle on");
+
+        String json = KakaoReminderCore.buildTelegramPayloadJson("123456789", withPreview);
+        Check.that(json.startsWith("{\"chat_id\":\"123456789\",\"text\":\""), "JSON has chat_id and text");
+        Check.that(json.contains("\\n") && json.contains("\\\"먹었어\\\""),
+                "JSON escapes newlines and quotes properly");
+        Check.that(json.endsWith("\"}"), "JSON closes cleanly");
     }
 }

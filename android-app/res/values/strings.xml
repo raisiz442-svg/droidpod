@@ -490,15 +490,15 @@
 
     <!-- KakaoTalk unreplied-message reminder -->
     <string name="settings_kakao_reminder_title">KakaoTalk unreplied reminder</string>
-    <string name="settings_kakao_reminder_desc">Sends periodic ntfy push alerts when a KakaoTalk notification from the target sender stays unread.</string>
+    <string name="settings_kakao_reminder_desc">Sends periodic Telegram Bot messages when a KakaoTalk notification from the target sender stays unread.</string>
     <string name="settings_kakao_reminder_enable_title">Enable reminder</string>
-    <string name="settings_kakao_reminder_enable_desc">Stays off until a private ntfy topic is set. Clears automatically when the notification is dismissed.</string>
+    <string name="settings_kakao_reminder_enable_desc">Stays off until a Telegram Bot Token and Chat ID are set. Clears automatically when the notification is dismissed.</string>
     <string name="settings_kakao_reminder_sender_label">Sender or chat room name</string>
     <string name="settings_kakao_reminder_sender_hint" translatable="false">공주님</string>
-    <string name="settings_kakao_reminder_url_label">ntfy server URL</string>
-    <string name="settings_kakao_reminder_url_hint" translatable="false">https://ntfy.sh</string>
-    <string name="settings_kakao_reminder_topic_label">Private ntfy topic</string>
-    <string name="settings_kakao_reminder_topic_hint">Random private topic (letters, digits, - and _)</string>
+    <string name="settings_kakao_reminder_token_label">Telegram Bot Token</string>
+    <string name="settings_kakao_reminder_token_hint" translatable="false">123456789:ABCdefGHIjklMNOpqrSTUvwxYZ</string>
+    <string name="settings_kakao_reminder_chat_id_label">Telegram Chat ID</string>
+    <string name="settings_kakao_reminder_chat_id_hint">Numeric Chat ID or @channel</string>
     <string name="settings_kakao_reminder_interval_label">Interval (min)</string>
     <string name="settings_kakao_reminder_max_repeats_label">Max repeats</string>
     <string name="settings_kakao_reminder_preview_title">Include message preview</string>
@@ -508,7 +508,7 @@
     <string name="kakao_reminder_badge_idle">Idle</string>
     <string name="kakao_reminder_badge_watching">Watching</string>
     <string name="kakao_reminder_status_testing">Sending test alert…</string>
-    <string name="kakao_reminder_status_off">Off. Add a private ntfy topic and turn this on to watch for unread messages.</string>
+    <string name="kakao_reminder_status_off">Off. Add a Telegram Bot Token and Chat ID, then turn this on to watch for unread messages.</string>
     <string name="kakao_reminder_status_idle">Idle · waiting for %1$s on KakaoTalk.</string>
     <string name="kakao_reminder_status_idle_last">Idle · %1$s</string>
     <string name="kakao_reminder_status_watching">Watching · %1$d min elapsed · %2$d/%3$d sent · next at %4$s</string>
@@ -517,11 +517,11 @@
     <string name="kakao_reminder_delivery_alert_ok">Last alert: %1$d OK</string>
     <string name="kakao_reminder_delivery_test_failed">Last test failed: %1$s</string>
     <string name="kakao_reminder_delivery_alert_failed">Last alert failed: %1$s</string>
-    <string name="kakao_reminder_error_invalid_target">invalid server URL or topic</string>
+    <string name="kakao_reminder_error_invalid_target">invalid Bot Token or Chat ID</string>
     <string name="kakao_reminder_error_blocked_host">local or loopback host blocked</string>
-    <string name="toast_kakao_reminder_url_invalid">Enter a valid external http:// or https:// ntfy server URL.</string>
-    <string name="toast_kakao_reminder_topic_invalid">Use letters, digits, hyphens, or underscores for the topic.</string>
-    <string name="toast_kakao_reminder_add_topic_first">Add a private ntfy topic first.</string>
+    <string name="toast_kakao_reminder_token_invalid">Enter a valid Telegram Bot Token (digits:secret).</string>
+    <string name="toast_kakao_reminder_chat_id_invalid">Enter a valid numeric Chat ID or @channel.</string>
+    <string name="toast_kakao_reminder_add_telegram_first">Add a Telegram Bot Token and Chat ID first.</string>
     <string name="toast_kakao_reminder_saved">KakaoTalk reminder saved.</string>
     <string name="toast_kakao_reminder_off">KakaoTalk reminder is off.</string>
 </resources>
