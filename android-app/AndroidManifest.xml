@@ -24,11 +24,9 @@
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
-    <!-- Updates of DroidPod itself, and of nothing else (see Updater). The user
-         still has to allow "install unknown apps"; the second one lets Android 12
-         and newer skip the question before each update. -->
-    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- Manual-updates-only personal fork: REQUEST_INSTALL_PACKAGES and
+         UPDATE_PACKAGES_WITHOUT_USER_ACTION are intentionally removed so the
+         app can never request package installations on its own. -->
 
     <!-- No backups: the app's data is credentials (node key, token hashes,
          pairing code, webhook secret). allowBackup covers Android 11 and

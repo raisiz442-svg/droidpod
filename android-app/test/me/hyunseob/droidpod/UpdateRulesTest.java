@@ -30,7 +30,7 @@ final class UpdateRulesTest {
         Check.eq("droidpod-v0.8.0-armeabi-v7a.apk", UpdateRules.apkName("0.8.0", new String[] {"armeabi-v7a", "armeabi"}),
                 "a 32-bit phone gets the 32-bit file");
         Check.eq("", UpdateRules.apkName("0.8.0", new String[] {"x86_64"}), "no file for other processors");
-        Check.eq("https://github.com/HyunSeob/droidpod/releases/download/v0.8.0/SHA256SUMS.txt",
+        Check.eq(UpdateRules.RELEASES + "/download/v0.8.0/SHA256SUMS.txt",
                 UpdateRules.downloadUrl("0.8.0", UpdateRules.SUMS_FILE), "where a release's files are");
 
         String a = repeat('a'), b = repeat('B');

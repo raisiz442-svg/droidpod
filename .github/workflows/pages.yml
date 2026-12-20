@@ -4,11 +4,7 @@
 name: Pages
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "docs/**"
-      - ".github/workflows/pages.yml"
+  # Manual deploy only on personal fork.
   workflow_dispatch:
 
 permissions:

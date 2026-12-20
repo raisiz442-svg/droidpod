@@ -14,11 +14,7 @@
 name: Release
 
 on:
-  schedule:
-    # 09:23 in Korea, so that a failed release is seen during the day.
-    - cron: "23 0 * * *"
-  push:
-    tags: ["v*"]
+  # Disabled automatic daily schedule on personal fork; run manually only.
   workflow_dispatch:
     inputs:
       bump:
@@ -385,7 +381,8 @@ jobs:
 
   mcp_registry:
     needs: [plan, release]
-    if: ${{ always() && needs.plan.result == 'success' && needs.plan.outputs.mcp_registry == 'true' && (needs.release.result == 'success' || (needs.plan.outputs.release == 'false' && needs.release.result == 'skipped')) }}
+    # Disabled on personal fork (upstream official MCP Registry publishing only).
+    if: false
     runs-on: ubuntu-latest
     permissions:
       contents: read

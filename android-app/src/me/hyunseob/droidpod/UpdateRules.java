@@ -16,17 +16,15 @@ final class UpdateRules {
     private UpdateRules() {
     }
 
-    static final String RELEASES = "https://github.com/HyunSeob/droidpod/releases";
+    static final String RELEASES = "https://github.com/raisiz442-svg/droidpod/releases";
     /** Redirects to the latest release that is neither a draft nor a pre-release. Unlike GitHub's API, it has no hourly limit per address. */
     static final String LATEST = RELEASES + "/latest";
     static final String SUMS_FILE = "SHA256SUMS.txt";
 
     /**
-     * SHA-256 of the certificate DroidPod's releases are signed with. Android
-     * refuses an update signed with any other key than the installed app's, so
-     * a copy with another certificate cannot be updated from the releases.
+     * SHA-256 of the personal release certificate for this fork.
      */
-    static final String RELEASE_CERT = "4ac24d82b120ff2c75f68c7191f7e5bad95e6a05c17b830f05cb9021e6604c60";
+    static final String RELEASE_CERT = "6381eb8a665522f26ab9fa2a5ce4d3c8157679b74ee63bcf28dd89c40d1a12ff";
 
     // What an update is doing, as BridgeState.updatePhase and phone_status.update.state say it.
     static final String IDLE = "idle";
