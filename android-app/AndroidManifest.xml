@@ -110,6 +110,11 @@
             android:name=".UpdateReceiver"
             android:exported="false" />
 
+        <!-- Fires Doze-safe KakaoTalk unreplied-message reminder ticks. -->
+        <receiver
+            android:name=".KakaoReminderAlarmReceiver"
+            android:exported="false" />
+
         <service
             android:name=".PhoneAccessibilityService"
             android:exported="true"

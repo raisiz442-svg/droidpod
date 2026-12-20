@@ -205,6 +205,18 @@ public class MainActivity extends Activity {
     private Button webhookTestButton;
     private TextView webhookStatus;
     private boolean webhookTesting;
+    private TextView kakaoReminderBadge;
+    private Switch kakaoReminderEnableSwitch;
+    private EditText kakaoReminderSenderInput;
+    private EditText kakaoReminderUrlInput;
+    private EditText kakaoReminderTopicInput;
+    private EditText kakaoReminderIntervalInput;
+    private EditText kakaoReminderMaxRepeatsInput;
+    private Switch kakaoReminderPreviewSwitch;
+    private Button kakaoReminderTestButton;
+    private TextView kakaoReminderStatus;
+    private boolean kakaoReminderTesting;
+    private boolean updatingKakaoReminderSwitch;
     private TextView checksSummaryText;
     private LinearLayout checksListBox;
     private View settingsRestrictedBox;
@@ -877,6 +889,7 @@ public class MainActivity extends Activity {
         hookCard.addView(webhookStatus, topMargin(10));
         container.addView(hookCard, topMargin(14));
 
+        container.addView(buildKakaoReminderCard(), topMargin(14));
         container.addView(buildScriptsCard(), topMargin(14));
         container.addView(buildUpdatesCard(), topMargin(14));
 
@@ -1029,6 +1042,13 @@ public class MainActivity extends Activity {
         in.overlayOn = Prefs.showOverlayEnabled(this);
         in.webhookConfigured = !Prefs.webhookUrl(this).isEmpty();
         in.webhookTesting = webhookTesting;
+        in.kakaoReminderEnabled = Prefs.kakaoReminderEnabled(this);
+        in.kakaoReminderTesting = kakaoReminderTesting;
+        in.kakaoReminderSender = Prefs.kakaoReminderSender(this);
+        in.kakaoReminderMaxRepeats = Prefs.kakaoReminderMaxRepeats(this);
+        in.kakaoReminderNextTime = in.st.kakaoReminderNextAlertAt > 0L
+                ? new SimpleDateFormat("HH:mm", Locale.US).format(new Date(in.st.kakaoReminderNextAlertAt))
+                : "";
         in.appVersion = Updater.currentVersion(this);
         in.updateBlocker = Updater.blocker(this, false);
         in.updateCheckedTime = in.st.updateCheckedAt > 0L ? formatDateTime(in.st.updateCheckedAt) : "";
@@ -1167,6 +1187,18 @@ public class MainActivity extends Activity {
         setText(webhookStatus, ui.webhookLine);
         webhookStatus.setTextColor(textOf(ui.webhookLineTone));
         setEnabled(webhookTestButton, ui.webhookTestEnabled);
+
+        setText(kakaoReminderBadge, ui.kakaoReminderBadge);
+        kakaoReminderBadge.setTextColor(textOf(ui.kakaoReminderBadgeTone));
+        setText(kakaoReminderStatus, ui.kakaoReminderLine);
+        kakaoReminderStatus.setTextColor(textOf(ui.kakaoReminderLineTone));
+        setEnabled(kakaoReminderTestButton, ui.kakaoReminderTestEnabled);
+        boolean savedEnabled = Prefs.kakaoReminderEnabled(this);
+        if (kakaoReminderEnableSwitch != null && kakaoReminderEnableSwitch.isChecked() != savedEnabled) {
+            updatingKakaoReminderSwitch = true;
+            kakaoReminderEnableSwitch.setChecked(savedEnabled);
+            updatingKakaoReminderSwitch = false;
+        }
 
         setText(updateStatus, ui.updateStatus);
         updateStatus.setTextColor(textOf(ui.updateStatusTone));
@@ -2353,6 +2385,184 @@ public class MainActivity extends Activity {
                 updateUi();
             });
         }, "droidpod-webhook-test").start();
+    }
+
+    private LinearLayout buildKakaoReminderCard() {
+        LinearLayout card = card();
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(text(getString(R.string.settings_kakao_reminder_title), 16, TEXT, true),
+                new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        kakaoReminderBadge = text("", 12, TEXT_DIM, true);
+        header.addView(kakaoReminderBadge, wrap());
+        card.addView(header);
+
+        TextView desc = text(getString(R.string.settings_kakao_reminder_desc), 12, TEXT_DIM, false);
+        desc.setLineSpacing(dp(2), 1f);
+        card.addView(desc, topMargin(4));
+
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        String enableTitle = getString(R.string.settings_kakao_reminder_enable_title);
+        TextView enableDesc = text(getString(R.string.settings_kakao_reminder_enable_desc), 12, TEXT_DIM, false);
+        enableDesc.setLineSpacing(dp(2), 1f);
+        kakaoReminderEnableSwitch = new Switch(this);
+        kakaoReminderEnableSwitch.setThumbTintList(new ColorStateList(states, new int[] {GREEN, GRAY}));
+        kakaoReminderEnableSwitch.setTrackTintList(
+                new ColorStateList(states, new int[] {withAlpha(GREEN, 0x66), BUTTON_STROKE}));
+        kakaoReminderEnableSwitch.setMinHeight(dp(48));
+        kakaoReminderEnableSwitch.setContentDescription(enableTitle);
+        kakaoReminderEnableSwitch.setChecked(Prefs.kakaoReminderEnabled(this));
+        kakaoReminderEnableSwitch.setOnCheckedChangeListener((v, on) -> {
+            if (updatingKakaoReminderSwitch) return;
+            if (!saveKakaoReminder(false)) {
+                updatingKakaoReminderSwitch = true;
+                kakaoReminderEnableSwitch.setChecked(Prefs.kakaoReminderEnabled(this));
+                updatingKakaoReminderSwitch = false;
+            }
+        });
+        card.addView(settingRow(enableTitle, enableDesc, kakaoReminderEnableSwitch), topMargin(12));
+
+        card.addView(text(getString(R.string.settings_kakao_reminder_sender_label), 13, TEXT_DIM, true),
+                topMargin(12));
+        kakaoReminderSenderInput = field(Prefs.kakaoReminderSender(this),
+                getString(R.string.settings_kakao_reminder_sender_hint),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        card.addView(kakaoReminderSenderInput, fieldParams());
+
+        card.addView(text(getString(R.string.settings_kakao_reminder_url_label), 13, TEXT_DIM, true),
+                topMargin(12));
+        // Visible-password keeps the URL readable here while PhoneAccessibilityService
+        // treats it as a password field and never reads it back to remote clients.
+        kakaoReminderUrlInput = field(Prefs.kakaoReminderNtfyUrl(this),
+                getString(R.string.settings_kakao_reminder_url_hint),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                        | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        card.addView(kakaoReminderUrlInput, fieldParams());
+
+        card.addView(text(getString(R.string.settings_kakao_reminder_topic_label), 13, TEXT_DIM, true),
+                topMargin(12));
+        kakaoReminderTopicInput = field(Prefs.kakaoReminderNtfyTopic(this),
+                getString(R.string.settings_kakao_reminder_topic_hint),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        card.addView(kakaoReminderTopicInput, fieldParams());
+
+        LinearLayout numRow = new LinearLayout(this);
+        numRow.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout intervalCol = new LinearLayout(this);
+        intervalCol.setOrientation(LinearLayout.VERTICAL);
+        intervalCol.addView(text(getString(R.string.settings_kakao_reminder_interval_label), 13, TEXT_DIM, true));
+        kakaoReminderIntervalInput = field(String.valueOf(Prefs.kakaoReminderIntervalMinutes(this)),
+                "5", InputType.TYPE_CLASS_NUMBER);
+        intervalCol.addView(kakaoReminderIntervalInput, fieldParams());
+
+        LinearLayout maxCol = new LinearLayout(this);
+        maxCol.setOrientation(LinearLayout.VERTICAL);
+        maxCol.addView(text(getString(R.string.settings_kakao_reminder_max_repeats_label), 13, TEXT_DIM, true));
+        kakaoReminderMaxRepeatsInput = field(String.valueOf(Prefs.kakaoReminderMaxRepeats(this)),
+                "6", InputType.TYPE_CLASS_NUMBER);
+        maxCol.addView(kakaoReminderMaxRepeatsInput, fieldParams());
+
+        LinearLayout.LayoutParams colA = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        LinearLayout.LayoutParams colB = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        colB.leftMargin = dp(10);
+        numRow.addView(intervalCol, colA);
+        numRow.addView(maxCol, colB);
+        card.addView(numRow, topMargin(12));
+
+        String previewTitle = getString(R.string.settings_kakao_reminder_preview_title);
+        TextView previewDesc = text(getString(R.string.settings_kakao_reminder_preview_desc), 12, TEXT_DIM, false);
+        previewDesc.setLineSpacing(dp(2), 1f);
+        kakaoReminderPreviewSwitch = new Switch(this);
+        kakaoReminderPreviewSwitch.setThumbTintList(new ColorStateList(states, new int[] {GREEN, GRAY}));
+        kakaoReminderPreviewSwitch.setTrackTintList(
+                new ColorStateList(states, new int[] {withAlpha(GREEN, 0x66), BUTTON_STROKE}));
+        kakaoReminderPreviewSwitch.setMinHeight(dp(48));
+        kakaoReminderPreviewSwitch.setContentDescription(previewTitle);
+        kakaoReminderPreviewSwitch.setChecked(Prefs.kakaoReminderIncludePreview(this));
+        card.addView(settingRow(previewTitle, previewDesc, kakaoReminderPreviewSwitch), topMargin(12));
+
+        Button saveReminder = button(getString(R.string.action_save), false);
+        saveReminder.setOnClickListener(v -> saveKakaoReminder(true));
+        kakaoReminderTestButton = button(getString(R.string.action_send_test_alert), false);
+        kakaoReminderTestButton.setOnClickListener(v -> sendTestKakaoReminder());
+        card.addView(buttonRow(saveReminder, kakaoReminderTestButton), topMargin(14));
+
+        kakaoReminderStatus = text("", 12, TEXT_DIM, false);
+        kakaoReminderStatus.setLineSpacing(dp(2), 1f);
+        card.addView(kakaoReminderStatus, topMargin(10));
+        return card;
+    }
+
+    /** Stores KakaoTalk reminder settings. Returns false, with a toast, when invalid. */
+    private boolean saveKakaoReminder(boolean announce) {
+        boolean wantEnabled = kakaoReminderEnableSwitch.isChecked();
+        String sender = KakaoReminderCore.normalizeSender(kakaoReminderSenderInput.getText().toString());
+        String serverUrl = KakaoReminderCore.normalizeServerUrl(kakaoReminderUrlInput.getText().toString());
+        String topic = KakaoReminderCore.normalizeTopic(kakaoReminderTopicInput.getText().toString());
+        int interval = parsePositiveInt(kakaoReminderIntervalInput.getText().toString(),
+                KakaoReminderCore.DEFAULT_INTERVAL_MINUTES);
+        int maxRepeats = parsePositiveInt(kakaoReminderMaxRepeatsInput.getText().toString(),
+                KakaoReminderCore.DEFAULT_MAX_REPEATS);
+        boolean includePreview = kakaoReminderPreviewSwitch.isChecked();
+
+        if (!KakaoReminderCore.isSafeNtfyServerUrl(serverUrl)) {
+            Toast.makeText(this, R.string.toast_kakao_reminder_url_invalid, Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        if (!topic.isEmpty() && !KakaoReminderCore.isValidTopic(topic)) {
+            Toast.makeText(this, R.string.toast_kakao_reminder_topic_invalid, Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        if (wantEnabled && topic.isEmpty()) {
+            Toast.makeText(this, R.string.toast_kakao_reminder_add_topic_first, Toast.LENGTH_SHORT).show();
+            return false;
+        }
+
+        Prefs.saveKakaoReminder(this, wantEnabled, sender, serverUrl, topic, interval, maxRepeats, includePreview);
+        kakaoReminderSenderInput.setText(Prefs.kakaoReminderSender(this));
+        kakaoReminderUrlInput.setText(Prefs.kakaoReminderNtfyUrl(this));
+        kakaoReminderTopicInput.setText(Prefs.kakaoReminderNtfyTopic(this));
+        kakaoReminderIntervalInput.setText(String.valueOf(Prefs.kakaoReminderIntervalMinutes(this)));
+        kakaoReminderMaxRepeatsInput.setText(String.valueOf(Prefs.kakaoReminderMaxRepeats(this)));
+        for (EditText e : new EditText[] {
+                kakaoReminderSenderInput, kakaoReminderUrlInput, kakaoReminderTopicInput,
+                kakaoReminderIntervalInput, kakaoReminderMaxRepeatsInput}) {
+            e.clearFocus();
+        }
+        if (announce) {
+            Toast.makeText(this, Prefs.kakaoReminderEnabled(this)
+                    ? R.string.toast_kakao_reminder_saved
+                    : R.string.toast_kakao_reminder_off, Toast.LENGTH_SHORT).show();
+        }
+        updateUi();
+        return true;
+    }
+
+    /** Saves fields first, then sends a test ntfy push on a background thread. */
+    private void sendTestKakaoReminder() {
+        if (kakaoReminderTesting || !saveKakaoReminder(false)) return;
+        if (Prefs.kakaoReminderNtfyTopic(this).isEmpty()) {
+            Toast.makeText(this, R.string.toast_kakao_reminder_add_topic_first, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        kakaoReminderTesting = true;
+        updateUi();
+        new Thread(() -> {
+            KakaoReminderWatcher.sendTestAlert(this);
+            runOnUiThread(() -> {
+                kakaoReminderTesting = false;
+                updateUi();
+            });
+        }, "droidpod-kakao-reminder-test").start();
+    }
+
+    private static int parsePositiveInt(String raw, int fallback) {
+        try {
+            int v = Integer.parseInt(raw == null ? "" : raw.trim());
+            return v > 0 ? v : fallback;
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
     }
 
     private void bindPrompt(Button button, String prompt) {

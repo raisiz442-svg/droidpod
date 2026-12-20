@@ -59,6 +59,38 @@ ScrollView
           Text "Off. Add a URL to push new notifications as they arrive." color=#FF9AA4B0 size=12 top=10
         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
           LinearLayout
+            Text "KakaoTalk unreplied reminder" color=#FFF1F3F5 size=16
+            Text "Off" color=#FF9AA4B0 size=12
+          Text "Sends periodic ntfy push alerts when a KakaoTalk notification from the target sender stays unread." color=#FF9AA4B0 size=12 top=4
+          LinearLayout top=12
+            LinearLayout
+              Text "Enable reminder" color=#FFF1F3F5 size=14
+              Text "Stays off until a private ntfy topic is set. Clears automatically when the notification is dismissed." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 off desc="Enable reminder"
+          Text "Sender or chat room name" color=#FF9AA4B0 size=13 top=12
+          Field "공주님" hint="공주님" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "ntfy server URL" color=#FF9AA4B0 size=13 top=12
+          Field "https://ntfy.sh" hint="https://ntfy.sh" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          Text "Private ntfy topic" color=#FF9AA4B0 size=13 top=12
+          Field "" hint="Random private topic (letters, digits, - and _)" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          LinearLayout top=12
+            LinearLayout
+              Text "Interval (min)" color=#FF9AA4B0 size=13
+              Field "5" hint="5" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+            LinearLayout
+              Text "Max repeats" color=#FF9AA4B0 size=13
+              Field "6" hint="6" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
+          LinearLayout top=12
+            LinearLayout
+              Text "Include message preview" color=#FFF1F3F5 size=14
+              Text "Off by default for privacy. When off, alerts send elapsed time and count only." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 off desc="Include message preview"
+          LinearLayout top=14
+            Button "Save" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+            Button "Send test alert" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+          Text "Off. Add a private ntfy topic and turn this on to watch for unread messages." color=#FF9AA4B0 size=12 top=10
+        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+          LinearLayout
             Text "Scripts" color=#FFF1F3F5 size=16
             Text "Run freely, approve saves" color=#FF56D364 size=12
           Text "AI clients can run JavaScript on the phone in one call and save scripts to run again. The policy decides what needs your approval; a request you must approve opens as a link the client gives you." color=#FF9AA4B0 size=12 top=4

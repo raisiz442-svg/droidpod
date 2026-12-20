@@ -112,6 +112,11 @@ final class MainUi {
         boolean overlayOn;
         boolean webhookConfigured;
         boolean webhookTesting;
+        boolean kakaoReminderEnabled;
+        boolean kakaoReminderTesting;
+        String kakaoReminderSender;
+        int kakaoReminderMaxRepeats;
+        String kakaoReminderNextTime;
         String appVersion;
         /** Why the owner cannot install an update now: a code of {@link UpdateRules}, or empty. */
         String updateBlocker;
@@ -209,6 +214,11 @@ final class MainUi {
     String webhookLine;
     Tone webhookLineTone;
     boolean webhookTestEnabled;
+    String kakaoReminderBadge;
+    Tone kakaoReminderBadgeTone;
+    String kakaoReminderLine;
+    Tone kakaoReminderLineTone;
+    boolean kakaoReminderTestEnabled;
     boolean showChecks;
     String checksSummary;
     Tone checksTone;
@@ -516,6 +526,7 @@ final class MainUi {
 
         // ---- Settings views
         ui.webhook(in.webhookConfigured, paused, in.webhookTesting, st.webhookLast, st.webhookLastOk, s);
+        ui.kakaoReminder(in, st, s);
 
         ui.showChecks = in.checksExpanded || done < 5;
         ui.checksSummary = s.get(ui.showChecks ? UiStrings.Key.CHECKS_SUMMARY_HIDE : UiStrings.Key.CHECKS_SUMMARY_SHOW,
@@ -632,6 +643,53 @@ final class MainUi {
             webhookLineTone = lastOk ? Tone.GREEN : Tone.AMBER;
         }
         webhookTestEnabled = !testing;
+    }
+
+    private void kakaoReminder(Inputs in, BridgeState st, UiStrings s) {
+        boolean enabled = in.kakaoReminderEnabled;
+        boolean watching = enabled && st.kakaoReminderWatching;
+        kakaoReminderBadge = s.get(!enabled ? UiStrings.Key.KAKAO_REMINDER_BADGE_OFF
+                : (watching ? UiStrings.Key.KAKAO_REMINDER_BADGE_WATCHING : UiStrings.Key.KAKAO_REMINDER_BADGE_IDLE));
+        kakaoReminderBadgeTone = !enabled ? Tone.DIM : (watching ? Tone.AMBER : Tone.GREEN);
+
+        kakaoReminderLineTone = Tone.DIM;
+        String last = st.kakaoReminderLast == null ? "" : st.kakaoReminderLast;
+        if (in.kakaoReminderTesting) {
+            kakaoReminderLine = s.get(UiStrings.Key.KAKAO_REMINDER_STATUS_TESTING);
+        } else if (!enabled) {
+            kakaoReminderLine = last.isEmpty()
+                    ? s.get(UiStrings.Key.KAKAO_REMINDER_STATUS_OFF)
+                    : last;
+            if (!last.isEmpty()) {
+                kakaoReminderLineTone = st.kakaoReminderLastOk ? Tone.GREEN : Tone.AMBER;
+            }
+        } else if (watching) {
+            long nowMs = in.nowSeconds > 0L ? in.nowSeconds * 1000L : System.currentTimeMillis();
+            long elapsedMin = st.kakaoReminderFirstUnreadAt > 0L
+                    ? Math.max(0L, (nowMs - st.kakaoReminderFirstUnreadAt) / 60_000L)
+                    : 0L;
+            int maxRepeats = in.kakaoReminderMaxRepeats > 0
+                    ? in.kakaoReminderMaxRepeats : KakaoReminderCore.DEFAULT_MAX_REPEATS;
+            String nextTime = in.kakaoReminderNextTime != null && !in.kakaoReminderNextTime.isEmpty()
+                    ? in.kakaoReminderNextTime : "—";
+            if (last.isEmpty()) {
+                kakaoReminderLine = s.get(UiStrings.Key.KAKAO_REMINDER_STATUS_WATCHING,
+                        elapsedMin, st.kakaoReminderRepeatCount, maxRepeats, nextTime);
+                kakaoReminderLineTone = Tone.AMBER;
+            } else {
+                kakaoReminderLine = s.get(UiStrings.Key.KAKAO_REMINDER_STATUS_WATCHING_LAST,
+                        elapsedMin, st.kakaoReminderRepeatCount, maxRepeats, nextTime, last);
+                kakaoReminderLineTone = Tone.AMBER;
+            }
+        } else if (last.isEmpty()) {
+            String sender = in.kakaoReminderSender != null && !in.kakaoReminderSender.isEmpty()
+                    ? in.kakaoReminderSender : KakaoReminderCore.DEFAULT_SENDER;
+            kakaoReminderLine = s.get(UiStrings.Key.KAKAO_REMINDER_STATUS_IDLE, sender);
+        } else {
+            kakaoReminderLine = s.get(UiStrings.Key.KAKAO_REMINDER_STATUS_IDLE_LAST, last);
+            kakaoReminderLineTone = st.kakaoReminderLastOk ? Tone.GREEN : Tone.AMBER;
+        }
+        kakaoReminderTestEnabled = !in.kakaoReminderTesting;
     }
 
     private static String startErrorDesc(String err, UiStrings s) {

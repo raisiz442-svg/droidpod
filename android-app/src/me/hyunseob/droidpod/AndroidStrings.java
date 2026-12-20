@@ -120,6 +120,15 @@ final class AndroidStrings implements UiStrings {
             case WEBHOOK_STATUS_PAUSED_IDLE: return R.string.webhook_status_paused_idle;
             case WEBHOOK_STATUS_ACTIVE_IDLE: return R.string.webhook_status_active_idle;
             case WEBHOOK_STATUS_PAUSED_LAST: return R.string.webhook_status_paused_last;
+            case KAKAO_REMINDER_BADGE_OFF: return R.string.kakao_reminder_badge_off;
+            case KAKAO_REMINDER_BADGE_IDLE: return R.string.kakao_reminder_badge_idle;
+            case KAKAO_REMINDER_BADGE_WATCHING: return R.string.kakao_reminder_badge_watching;
+            case KAKAO_REMINDER_STATUS_TESTING: return R.string.kakao_reminder_status_testing;
+            case KAKAO_REMINDER_STATUS_OFF: return R.string.kakao_reminder_status_off;
+            case KAKAO_REMINDER_STATUS_IDLE: return R.string.kakao_reminder_status_idle;
+            case KAKAO_REMINDER_STATUS_IDLE_LAST: return R.string.kakao_reminder_status_idle_last;
+            case KAKAO_REMINDER_STATUS_WATCHING: return R.string.kakao_reminder_status_watching;
+            case KAKAO_REMINDER_STATUS_WATCHING_LAST: return R.string.kakao_reminder_status_watching_last;
             case CHECKS_SUMMARY_SHOW: return R.string.checks_summary_show;
             case CHECKS_SUMMARY_HIDE: return R.string.checks_summary_hide;
             case STATUS_FUNNEL_NOT_ENABLED: return R.string.status_funnel_not_enabled;

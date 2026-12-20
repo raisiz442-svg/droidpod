@@ -198,6 +198,7 @@ public class NotificationBridgeService extends NotificationListenerService {
             for (StatusBarNotification sbn : active) {
                 if (sbn != null) recordNotification(sbn);
             }
+            KakaoReminderWatcher.onListenerConnected(this, active);
         } catch (Exception ignored) {
         }
     }
@@ -206,6 +207,13 @@ public class NotificationBridgeService extends NotificationListenerService {
     public void onListenerDisconnected() {
         super.onListenerDisconnected();
         if (instance == this) instance = null;
+        KakaoReminderWatcher.onServiceStopped(this);
+    }
+
+    @Override
+    public void onDestroy() {
+        KakaoReminderWatcher.onServiceStopped(this);
+        super.onDestroy();
     }
 
     @Override
@@ -217,6 +225,7 @@ public class NotificationBridgeService extends NotificationListenerService {
             // Only a notification that arrives now is pushed. The ones replayed
             // when the listener connects were, or were not, pushed in their time.
             if (recorded != null) pushWebhook(sbn, recorded);
+            KakaoReminderWatcher.onNotificationPosted(this, sbn);
         }
     }
 
@@ -232,6 +241,7 @@ public class NotificationBridgeService extends NotificationListenerService {
                 pushed.remove(sbn.getKey());
             }
             signalAck(sbn.getKey(), "removed");
+            KakaoReminderWatcher.onNotificationRemoved(this, sbn);
         }
     }
 

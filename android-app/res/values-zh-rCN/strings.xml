@@ -466,4 +466,39 @@
     <string name="update_confirm_title">确认更新 DroidPod</string>
     <string name="update_confirm_body">由智能体启动，Android 需要你确认。请打开 DroidPod 并点按「继续」。</string>
     <string name="activity_tool_update">更新 DroidPod</string>
+
+    <!-- KakaoTalk unreplied-message reminder -->
+    <string name="settings_kakao_reminder_title">KakaoTalk 未回复提醒</string>
+    <string name="settings_kakao_reminder_desc">当指定联系人的 KakaoTalk 通知未读时，定期通过 ntfy 发送推送提醒。</string>
+    <string name="settings_kakao_reminder_enable_title">启用提醒</string>
+    <string name="settings_kakao_reminder_enable_desc">设置私有 ntfy 主题前保持关闭。通知被清除后将自动停止。</string>
+    <string name="settings_kakao_reminder_sender_label">联系人或聊天室名称</string>
+    <string name="settings_kakao_reminder_url_label">ntfy 服务器地址</string>
+    <string name="settings_kakao_reminder_topic_label">私有 ntfy 主题</string>
+    <string name="settings_kakao_reminder_topic_hint">随机私有主题（字母、数字、- 和 _）</string>
+    <string name="settings_kakao_reminder_interval_label">间隔（分钟）</string>
+    <string name="settings_kakao_reminder_max_repeats_label">最大重复次数</string>
+    <string name="settings_kakao_reminder_preview_title">包含消息预览</string>
+    <string name="settings_kakao_reminder_preview_desc">为保护隐私默认关闭。关闭时仅发送已过时间和次数。</string>
+    <string name="action_send_test_alert">发送测试提醒</string>
+    <string name="kakao_reminder_badge_off">关闭</string>
+    <string name="kakao_reminder_badge_idle">空闲</string>
+    <string name="kakao_reminder_badge_watching">监控中</string>
+    <string name="kakao_reminder_status_testing">正在发送测试提醒…</string>
+    <string name="kakao_reminder_status_off">已关闭。添加私有 ntfy 主题并开启后即可监控未读消息。</string>
+    <string name="kakao_reminder_status_idle">空闲 · 正在等待 KakaoTalk 中 %1$s 的消息。</string>
+    <string name="kakao_reminder_status_idle_last">空闲 · %1$s</string>
+    <string name="kakao_reminder_status_watching">监控中 · 已过 %1$d 分钟 · 已发送 %2$d/%3$d 次 · 下次 %4$s</string>
+    <string name="kakao_reminder_status_watching_last">监控中 · 已过 %1$d 分钟 · 已发送 %2$d/%3$d 次 · 下次 %4$s · %5$s</string>
+    <string name="kakao_reminder_delivery_test_ok">上次测试：%1$d 成功</string>
+    <string name="kakao_reminder_delivery_alert_ok">上次提醒：%1$d 成功</string>
+    <string name="kakao_reminder_delivery_test_failed">上次测试失败：%1$s</string>
+    <string name="kakao_reminder_delivery_alert_failed">上次提醒失败：%1$s</string>
+    <string name="kakao_reminder_error_invalid_target">服务器地址或主题无效</string>
+    <string name="kakao_reminder_error_blocked_host">已阻止本地或回环地址</string>
+    <string name="toast_kakao_reminder_url_invalid">请输入有效的外部 http:// 或 https:// ntfy 服务器地址。</string>
+    <string name="toast_kakao_reminder_topic_invalid">主题只能包含字母、数字、连字符或下划线。</string>
+    <string name="toast_kakao_reminder_add_topic_first">请先添加私有 ntfy 主题。</string>
+    <string name="toast_kakao_reminder_saved">已保存 KakaoTalk 提醒设置。</string>
+    <string name="toast_kakao_reminder_off">KakaoTalk 提醒已关闭。</string>
 </resources>

@@ -57,9 +57,19 @@ final class Prefs {
     static final String KEY_UPDATE_NOTIFIED = "update_notified";
     /** The version that handed an update to Android's installer, so the next start can say that it worked. */
     static final String KEY_UPDATE_FROM = "update_from";
+    /** KakaoTalk unreplied-message reminder settings. */
+    static final String KEY_KAKAO_REMINDER_ENABLED = "kakao_reminder_enabled";
+    static final String KEY_KAKAO_REMINDER_SENDER = "kakao_reminder_sender";
+    static final String KEY_KAKAO_REMINDER_NTFY_URL = "kakao_reminder_ntfy_url";
+    static final String KEY_KAKAO_REMINDER_NTFY_TOPIC = "kakao_reminder_ntfy_topic";
+    static final String KEY_KAKAO_REMINDER_INTERVAL_MIN = "kakao_reminder_interval_min";
+    static final String KEY_KAKAO_REMINDER_MAX_REPEATS = "kakao_reminder_max_repeats";
+    static final String KEY_KAKAO_REMINDER_INCLUDE_PREVIEW = "kakao_reminder_include_preview";
     private static volatile Pattern pairingCodePattern;
     /** The saved webhook URL and signing secret, blanked out of DroidPod's own screen like the code. */
     private static volatile String[] webhookRedactions = new String[0];
+    /** The saved ntfy topic and custom endpoint, blanked out of DroidPod's own screen like webhook secrets. */
+    private static volatile String[] reminderRedactions = new String[0];
 
     /** The 6-digit code a client must enter on the OAuth consent page. Created on first use. */
     public static String getPairingCode(Context ctx) {
@@ -123,6 +133,9 @@ final class Prefs {
     public static String redactOwnSecrets(String s) {
         if (s == null || s.isEmpty()) return s;
         for (String secret : webhookRedactions) {
+            if (s.contains(secret)) s = s.replace(secret, "[hidden]");
+        }
+        for (String secret : reminderRedactions) {
             if (s.contains(secret)) s = s.replace(secret, "[hidden]");
         }
         return redactPairingCode(s);
@@ -268,6 +281,101 @@ final class Prefs {
         // Never the URL or the secret: logcat is readable over adb.
         Log.i(TAG, "webhook " + (url.isEmpty() ? "off" : "saved") + " signed=" + !secret.isEmpty()
                 + " filtered=" + (filter.length() > 0));
+    }
+
+    static boolean kakaoReminderEnabled(Context ctx) {
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String topic = sp.getString(KEY_KAKAO_REMINDER_NTFY_TOPIC, "").trim();
+        if (topic.isEmpty()) return false;
+        return sp.getBoolean(KEY_KAKAO_REMINDER_ENABLED, false);
+    }
+
+    static String kakaoReminderSender(Context ctx) {
+        String s = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getString(KEY_KAKAO_REMINDER_SENDER, KakaoReminderCore.DEFAULT_SENDER);
+        return KakaoReminderCore.normalizeSender(s);
+    }
+
+    static String kakaoReminderNtfyUrl(Context ctx) {
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String url = KakaoReminderCore.normalizeServerUrl(
+                sp.getString(KEY_KAKAO_REMINDER_NTFY_URL, KakaoReminderCore.DEFAULT_NTFY_URL));
+        String topic = KakaoReminderCore.normalizeTopic(sp.getString(KEY_KAKAO_REMINDER_NTFY_TOPIC, ""));
+        rememberReminderForRedaction(url, topic);
+        return url;
+    }
+
+    static String kakaoReminderNtfyTopic(Context ctx) {
+        SharedPreferences sp = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        String url = KakaoReminderCore.normalizeServerUrl(
+                sp.getString(KEY_KAKAO_REMINDER_NTFY_URL, KakaoReminderCore.DEFAULT_NTFY_URL));
+        String topic = KakaoReminderCore.normalizeTopic(sp.getString(KEY_KAKAO_REMINDER_NTFY_TOPIC, ""));
+        rememberReminderForRedaction(url, topic);
+        return topic;
+    }
+
+    static int kakaoReminderIntervalMinutes(Context ctx) {
+        int raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getInt(KEY_KAKAO_REMINDER_INTERVAL_MIN, KakaoReminderCore.DEFAULT_INTERVAL_MINUTES);
+        return KakaoReminderCore.clampIntervalMinutes(raw);
+    }
+
+    static int kakaoReminderMaxRepeats(Context ctx) {
+        int raw = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getInt(KEY_KAKAO_REMINDER_MAX_REPEATS, KakaoReminderCore.DEFAULT_MAX_REPEATS);
+        return KakaoReminderCore.clampMaxRepeats(raw);
+    }
+
+    static boolean kakaoReminderIncludePreview(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .getBoolean(KEY_KAKAO_REMINDER_INCLUDE_PREVIEW, false);
+    }
+
+    private static void rememberReminderForRedaction(String serverUrl, String topic) {
+        List<String> out = new ArrayList<>();
+        if (topic.length() >= 4) out.add(topic);
+        String endpoint = KakaoReminderCore.buildEndpointUrl(serverUrl, topic);
+        if (endpoint.length() >= 4) out.add(endpoint);
+        if (!KakaoReminderCore.DEFAULT_NTFY_URL.equals(serverUrl) && serverUrl.length() >= 4) {
+            out.add(serverUrl);
+        }
+        reminderRedactions = out.toArray(new String[0]);
+    }
+
+    static void saveKakaoReminder(
+            Context ctx,
+            boolean enabled,
+            String sender,
+            String ntfyUrl,
+            String topic,
+            int intervalMinutes,
+            int maxRepeats,
+            boolean includePreview) {
+        String cleanSender = KakaoReminderCore.normalizeSender(sender);
+        String cleanUrl = KakaoReminderCore.normalizeServerUrl(ntfyUrl);
+        String cleanTopic = KakaoReminderCore.normalizeTopic(topic);
+        int cleanInterval = KakaoReminderCore.clampIntervalMinutes(intervalMinutes);
+        int cleanRepeats = KakaoReminderCore.clampMaxRepeats(maxRepeats);
+        boolean actualEnabled = enabled && !cleanTopic.isEmpty();
+
+        rememberReminderForRedaction(cleanUrl, cleanTopic);
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putBoolean(KEY_KAKAO_REMINDER_ENABLED, actualEnabled)
+                .putString(KEY_KAKAO_REMINDER_SENDER, cleanSender)
+                .putString(KEY_KAKAO_REMINDER_NTFY_URL, cleanUrl)
+                .putString(KEY_KAKAO_REMINDER_NTFY_TOPIC, cleanTopic)
+                .putInt(KEY_KAKAO_REMINDER_INTERVAL_MIN, cleanInterval)
+                .putInt(KEY_KAKAO_REMINDER_MAX_REPEATS, cleanRepeats)
+                .putBoolean(KEY_KAKAO_REMINDER_INCLUDE_PREVIEW, includePreview)
+                .commit();
+        BridgeState.update(bs -> {
+            bs.kakaoReminderLast = "";
+            bs.kakaoReminderLastOk = true;
+        });
+        KakaoReminderWatcher.onSettingsChanged(ctx);
+        // Never log topic, URL, or sender name.
+        Log.i(TAG, "kakao_reminder enabled=" + actualEnabled
+                + " interval=" + cleanInterval + " max=" + cleanRepeats + " preview=" + includePreview);
     }
 
     private Prefs() {

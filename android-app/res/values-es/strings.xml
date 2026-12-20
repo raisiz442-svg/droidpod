@@ -473,4 +473,39 @@
     <string name="update_confirm_title">Confirma la actualización de DroidPod</string>
     <string name="update_confirm_body">La inició un agente y Android espera tu confirmación. Abre DroidPod y toca Continuar.</string>
     <string name="activity_tool_update">Actualizó DroidPod</string>
+
+    <!-- KakaoTalk unreplied-message reminder -->
+    <string name="settings_kakao_reminder_title">Recordatorio de KakaoTalk sin respuesta</string>
+    <string name="settings_kakao_reminder_desc">Envía alertas push periódicas por ntfy cuando una notificación de KakaoTalk del remitente objetivo queda sin leer.</string>
+    <string name="settings_kakao_reminder_enable_title">Activar recordatorio</string>
+    <string name="settings_kakao_reminder_enable_desc">Permanece desactivado hasta configurar un tema privado de ntfy. Se detiene automáticamente al descartar la notificación.</string>
+    <string name="settings_kakao_reminder_sender_label">Nombre del remitente o chat</string>
+    <string name="settings_kakao_reminder_url_label">URL del servidor ntfy</string>
+    <string name="settings_kakao_reminder_topic_label">Tema privado de ntfy</string>
+    <string name="settings_kakao_reminder_topic_hint">Tema privado aleatorio (letras, dígitos, - y _)</string>
+    <string name="settings_kakao_reminder_interval_label">Intervalo (min)</string>
+    <string name="settings_kakao_reminder_max_repeats_label">Repeticiones máx.</string>
+    <string name="settings_kakao_reminder_preview_title">Incluir vista previa del mensaje</string>
+    <string name="settings_kakao_reminder_preview_desc">Desactivado por defecto por privacidad. Si está desactivado, solo envía el tiempo transcurrido y el recuento.</string>
+    <string name="action_send_test_alert">Enviar alerta de prueba</string>
+    <string name="kakao_reminder_badge_off">Desactivado</string>
+    <string name="kakao_reminder_badge_idle">Inactivo</string>
+    <string name="kakao_reminder_badge_watching">Vigilando</string>
+    <string name="kakao_reminder_status_testing">Enviando alerta de prueba…</string>
+    <string name="kakao_reminder_status_off">Desactivado. Agrega un tema privado de ntfy y actívalo para vigilar mensajes sin leer.</string>
+    <string name="kakao_reminder_status_idle">Inactivo · esperando a %1$s en KakaoTalk.</string>
+    <string name="kakao_reminder_status_idle_last">Inactivo · %1$s</string>
+    <string name="kakao_reminder_status_watching">Vigilando · %1$d min transcurridos · %2$d/%3$d enviados · próxima a las %4$s</string>
+    <string name="kakao_reminder_status_watching_last">Vigilando · %1$d min transcurridos · %2$d/%3$d enviados · próxima a las %4$s · %5$s</string>
+    <string name="kakao_reminder_delivery_test_ok">Última prueba: %1$d OK</string>
+    <string name="kakao_reminder_delivery_alert_ok">Última alerta: %1$d OK</string>
+    <string name="kakao_reminder_delivery_test_failed">Error en última prueba: %1$s</string>
+    <string name="kakao_reminder_delivery_alert_failed">Error en última alerta: %1$s</string>
+    <string name="kakao_reminder_error_invalid_target">URL del servidor o tema no válido</string>
+    <string name="kakao_reminder_error_blocked_host">host local o loopback bloqueado</string>
+    <string name="toast_kakao_reminder_url_invalid">Introduce una URL externa válida http:// o https:// del servidor ntfy.</string>
+    <string name="toast_kakao_reminder_topic_invalid">Usa letras, dígitos, guiones o guiones bajos para el tema.</string>
+    <string name="toast_kakao_reminder_add_topic_first">Agrega primero un tema privado de ntfy.</string>
+    <string name="toast_kakao_reminder_saved">Recordatorio de KakaoTalk guardado.</string>
+    <string name="toast_kakao_reminder_off">Recordatorio de KakaoTalk desactivado.</string>
 </resources>

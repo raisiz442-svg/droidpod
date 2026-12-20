@@ -463,4 +463,39 @@
     <string name="update_confirm_title">DroidPod 업데이트를 확인하세요</string>
     <string name="update_confirm_body">에이전트가 시작했으며 Android가 확인을 기다립니다. DroidPod를 열고 계속을 누르세요.</string>
     <string name="activity_tool_update">DroidPod 업데이트</string>
+
+    <!-- KakaoTalk unreplied-message reminder -->
+    <string name="settings_kakao_reminder_title">카카오톡 미답장 리마인더</string>
+    <string name="settings_kakao_reminder_desc">지정한 상대의 카카오톡 알림이 읽히지 않고 남아 있으면 ntfy로 주기적인 푸시 알림을 보냅니다.</string>
+    <string name="settings_kakao_reminder_enable_title">리마인더 사용</string>
+    <string name="settings_kakao_reminder_enable_desc">비공개 ntfy 토픽을 설정하기 전까지는 꺼져 있습니다. 알림이 지워지면 자동으로 해제됩니다.</string>
+    <string name="settings_kakao_reminder_sender_label">대상 발신자 / 채팅방 이름</string>
+    <string name="settings_kakao_reminder_url_label">ntfy 서버 주소</string>
+    <string name="settings_kakao_reminder_topic_label">비공개 ntfy 토픽</string>
+    <string name="settings_kakao_reminder_topic_hint">무작위 비공개 토픽 (영문, 숫자, -, _)</string>
+    <string name="settings_kakao_reminder_interval_label">알림 주기 (분)</string>
+    <string name="settings_kakao_reminder_max_repeats_label">최대 반복 횟수</string>
+    <string name="settings_kakao_reminder_preview_title">메시지 미리보기 포함</string>
+    <string name="settings_kakao_reminder_preview_desc">개인정보 보호를 위해 기본 꺼짐 상태입니다. 꺼두면 경과 시간과 횟수만 전송합니다.</string>
+    <string name="action_send_test_alert">테스트 알림 보내기</string>
+    <string name="kakao_reminder_badge_off">꺼짐</string>
+    <string name="kakao_reminder_badge_idle">대기 중</string>
+    <string name="kakao_reminder_badge_watching">감시 중</string>
+    <string name="kakao_reminder_status_testing">테스트 알림 전송 중…</string>
+    <string name="kakao_reminder_status_off">꺼짐. 비공개 ntfy 토픽을 입력하고 켜면 미확인 알림을 감시합니다.</string>
+    <string name="kakao_reminder_status_idle">대기 중 · 카카오톡에서 %1$s 알림 대기 중입니다.</string>
+    <string name="kakao_reminder_status_idle_last">대기 중 · %1$s</string>
+    <string name="kakao_reminder_status_watching">감시 중 · %1$d분 경과 · %2$d/%3$d회 전송 · 다음 알림 %4$s</string>
+    <string name="kakao_reminder_status_watching_last">감시 중 · %1$d분 경과 · %2$d/%3$d회 전송 · 다음 알림 %4$s · %5$s</string>
+    <string name="kakao_reminder_delivery_test_ok">최근 테스트: %1$d 성공</string>
+    <string name="kakao_reminder_delivery_alert_ok">최근 알림: %1$d 성공</string>
+    <string name="kakao_reminder_delivery_test_failed">최근 테스트 실패: %1$s</string>
+    <string name="kakao_reminder_delivery_alert_failed">최근 알림 실패: %1$s</string>
+    <string name="kakao_reminder_error_invalid_target">서버 주소 또는 토픽이 올바르지 않습니다</string>
+    <string name="kakao_reminder_error_blocked_host">로컬 또는 루프백 주소는 차단됩니다</string>
+    <string name="toast_kakao_reminder_url_invalid">올바른 외부 http:// 또는 https:// ntfy 서버 주소를 입력하세요.</string>
+    <string name="toast_kakao_reminder_topic_invalid">토픽에는 영문, 숫자, 하이픈(-), 밑줄(_)만 사용할 수 있습니다.</string>
+    <string name="toast_kakao_reminder_add_topic_first">먼저 비공개 ntfy 토픽을 입력하세요.</string>
+    <string name="toast_kakao_reminder_saved">카카오톡 리마인더를 저장했습니다.</string>
+    <string name="toast_kakao_reminder_off">카카오톡 리마인더가 꺼졌습니다.</string>
 </resources>

@@ -138,6 +138,13 @@ final class BridgeState {
     final int updatePercent;
     /** Why the last update ended without replacing the app: one of the codes in {@link UpdateRules}, or empty. */
     final String updateError;
+    /** KakaoTalk unreplied-message reminder live status. */
+    final boolean kakaoReminderWatching;
+    final long kakaoReminderFirstUnreadAt;
+    final long kakaoReminderNextAlertAt;
+    final int kakaoReminderRepeatCount;
+    final String kakaoReminderLast;
+    final boolean kakaoReminderLastOk;
 
     private BridgeState(Editor e) {
         funnelReady = e.funnelReady;
@@ -182,6 +189,12 @@ final class BridgeState {
         updatePhase = e.updatePhase;
         updatePercent = e.updatePercent;
         updateError = e.updateError;
+        kakaoReminderWatching = e.kakaoReminderWatching;
+        kakaoReminderFirstUnreadAt = e.kakaoReminderFirstUnreadAt;
+        kakaoReminderNextAlertAt = e.kakaoReminderNextAlertAt;
+        kakaoReminderRepeatCount = e.kakaoReminderRepeatCount;
+        kakaoReminderLast = e.kakaoReminderLast;
+        kakaoReminderLastOk = e.kakaoReminderLastOk;
     }
 
     /** A working copy that an {@link #update} changes before it becomes the next state. */
@@ -228,6 +241,12 @@ final class BridgeState {
         String updatePhase = UpdateRules.IDLE;
         int updatePercent = 0;
         String updateError = "";
+        boolean kakaoReminderWatching = false;
+        long kakaoReminderFirstUnreadAt = 0L;
+        long kakaoReminderNextAlertAt = 0L;
+        int kakaoReminderRepeatCount = 0;
+        String kakaoReminderLast = "";
+        boolean kakaoReminderLastOk = true;
 
         private Editor() {
         }
@@ -275,6 +294,12 @@ final class BridgeState {
             updatePhase = s.updatePhase;
             updatePercent = s.updatePercent;
             updateError = s.updateError;
+            kakaoReminderWatching = s.kakaoReminderWatching;
+            kakaoReminderFirstUnreadAt = s.kakaoReminderFirstUnreadAt;
+            kakaoReminderNextAlertAt = s.kakaoReminderNextAlertAt;
+            kakaoReminderRepeatCount = s.kakaoReminderRepeatCount;
+            kakaoReminderLast = s.kakaoReminderLast;
+            kakaoReminderLastOk = s.kakaoReminderLastOk;
         }
     }
 
