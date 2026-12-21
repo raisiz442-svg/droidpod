@@ -18,6 +18,7 @@ ScrollView
             Text "Public Funnel" color=#FFFFFFFF size=13 highlighted bg=#FF1F7A31 pad=10,10,10,10 tappable
             Text "Tailnet Only" color=#FF9AA4B0 size=13 plain bg=#00000000 pad=10,10,10,10 tappable
           Text "Public Funnel: for Claude, ChatGPT, Meta Muse · Tailnet Only: private to your Tailscale devices" color=#FF9AA4B0 size=12 top=8
+          Button "Connection diagnostics" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=12 tappable
           View bg=#FF2A3038 top=16
           Text "Tailscale hostname" color=#FF9AA4B0 size=13 top=14
           LinearLayout top=8
@@ -53,38 +54,6 @@ ScrollView
           Text "Off. Add a URL to push new notifications as they arrive." color=#FF9AA4B0 size=12 top=10
         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
           LinearLayout
-            Text "KakaoTalk unreplied reminder" color=#FFF1F3F5 size=16
-            Text "Off" color=#FF9AA4B0 size=12
-          Text "Sends periodic Telegram Bot messages when a KakaoTalk notification from the target sender stays unread." color=#FF9AA4B0 size=12 top=4
-          LinearLayout top=12
-            LinearLayout
-              Text "Enable reminder" color=#FFF1F3F5 size=14
-              Text "Stays off until a Telegram Bot Token and Chat ID are set. Clears automatically when the notification is dismissed." color=#FF9AA4B0 size=12 top=2
-            Switch "" color=#FFFFFFFF size=14 off desc="Enable reminder"
-          Text "Sender or chat room name" color=#FF9AA4B0 size=13 top=12
-          Field "공주님" hint="공주님" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
-          Text "Telegram Bot Token" color=#FF9AA4B0 size=13 top=12
-          Field "" hint="123456789:ABCdefGHIjklMNOpqrSTUvwxYZ" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
-          Text "Telegram Chat ID" color=#FF9AA4B0 size=13 top=12
-          Field "" hint="Numeric Chat ID or @channel" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
-          LinearLayout top=12
-            LinearLayout
-              Text "Interval (min)" color=#FF9AA4B0 size=13
-              Field "5" hint="5" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
-            LinearLayout
-              Text "Max repeats" color=#FF9AA4B0 size=13
-              Field "6" hint="6" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
-          LinearLayout top=12
-            LinearLayout
-              Text "Include message preview" color=#FFF1F3F5 size=14
-              Text "Off by default for privacy. When off, alerts send elapsed time and count only." color=#FF9AA4B0 size=12 top=2
-            Switch "" color=#FFFFFFFF size=14 off desc="Include message preview"
-          LinearLayout top=14
-            Button "Save" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
-            Button "Send test alert" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
-          Text "Off. Add a Telegram Bot Token and Chat ID, then turn this on to watch for unread messages." color=#FF9AA4B0 size=12 top=10
-        LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
-          LinearLayout
             Text "Scripts" color=#FFF1F3F5 size=16
             Text "" color=#FF56D364 size=12
           Text "AI clients can run JavaScript on the phone in one call and save scripts to run again. The policy decides what needs your approval; a request you must approve opens as a link the client gives you." color=#FF9AA4B0 size=12 top=4
@@ -94,6 +63,7 @@ ScrollView
               Text "Unavailable while the server is starting" color=#FF9AA4B0 size=12 top=2
             Text "Change" color=#FF56D364 size=13 pad=10,8,2,8 disabled alpha=0.4 tappable
           Text "" color=#FF8B96A3 size=12 top=2
+          Text "Stop all running scripts" color=#FFF0B072 size=13 pad=10,8,2,8 top=6 disabled alpha=0.4 tappable
         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
           Text "Updates" color=#FFF1F3F5 size=16
           LinearLayout top=14
@@ -403,6 +373,7 @@ ScrollView
 -             Text "Public Funnel" color=#FFFFFFFF size=13 highlighted bg=#FF1F7A31 pad=10,10,10,10 tappable
 -             Text "Tailnet Only" color=#FF9AA4B0 size=13 plain bg=#00000000 pad=10,10,10,10 tappable
 -           Text "Public Funnel: for Claude, ChatGPT, Meta Muse · Tailnet Only: private to your Tailscale devices" color=#FF9AA4B0 size=12 top=8
+-           Button "Connection diagnostics" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=12 tappable
 -           View bg=#FF2A3038 top=16
 -           Text "Tailscale hostname" color=#FF9AA4B0 size=13 top=14
 -           LinearLayout top=8
@@ -421,12 +392,8 @@ ScrollView
 -               Text "Keep screen on while controlling" color=#FFF1F3F5 size=14
 -               Text "Keeps an unlocked screen on for up to 30 seconds after each control action. Reading does not extend it. Pause releases it immediately." color=#FF9AA4B0 size=12 top=2
 -             Switch "" color=#FFFFFFFF size=14 on desc="Keep screen on while controlling"
-+               Spinner tint=#FF9AA4B0
-+               Text "Connecting to Tailscale…" color=#FFF1F3F5 size=16
-+             Text "Resetting Tailscale node…" color=#FF9AA4B0 size=13 top=3
-+           Button "Pause" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
-  ...
-            LinearLayout
+-         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
+-           LinearLayout
 -             Text "Notification webhook" color=#FFF1F3F5 size=16
 -             Text "Off" color=#FF9AA4B0 size=12
 -           Text "Pushes each new notification as JSON to a public or tailnet endpoint." color=#FF9AA4B0 size=12 top=4
@@ -441,75 +408,50 @@ ScrollView
 -             Button "Save" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
 -             Button "Send Test" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
 -           Text "Off. Add a URL to push new notifications as they arrive." color=#FF9AA4B0 size=12 top=10
++               Spinner tint=#FF9AA4B0
++               Text "Connecting to Tailscale…" color=#FFF1F3F5 size=16
++             Text "Resetting Tailscale node…" color=#FF9AA4B0 size=13 top=3
++           Button "Pause" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
+  ...
+            LinearLayout
+-             Text "Scripts" color=#FFF1F3F5 size=16
+-             Text "" color=#FF56D364 size=12
+-           Text "AI clients can run JavaScript on the phone in one call and save scripts to run again. The policy decides what needs your approval; a request you must approve opens as a link the client gives you." color=#FF9AA4B0 size=12 top=4
 +             Text "Pairing code" color=#FF9AA4B0 size=13
 +             Text "Copy" color=#FF6CB6FF size=13 pad=10,8,10,8 tappable
 +             Text "New" color=#FF6CB6FF size=13 pad=10,8,2,8 tappable
 +           Text "123 456" color=#FFF1F3F5 size=32 top=2
 +           Text "Enter this code on the browser consent page when connecting a new client." color=#FF9AA4B0 size=12 top=6
 +           View bg=#FF2A3038 top=16
-+           LinearLayout top=10
+  ...
+            LinearLayout top=10
+-             LinearLayout
+-               Text "Policy" color=#FFF1F3F5 size=14
+-               Text "Unavailable while the server is starting" color=#FF9AA4B0 size=12 top=2
+-             Text "Change" color=#FF56D364 size=13 pad=10,8,2,8 disabled alpha=0.4 tappable
+-           Text "" color=#FF8B96A3 size=12 top=2
+-           Text "Stop all running scripts" color=#FFF0B072 size=13 pad=10,8,2,8 top=6 disabled alpha=0.4 tappable
 +             Text "MCP URL" color=#FF9AA4B0 size=13
 +             Text "Copy" color=#FF6CB6FF size=13 pad=10,8,10,8 disabled alpha=0.4 tappable
 +             Text "Share" color=#FF6CB6FF size=13 pad=10,8,2,8 disabled alpha=0.4 tappable
 +           Text "Appears once Tailscale is connected" color=#FF9AA4B0 size=13 top=2
   ...
           LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
--           LinearLayout
--             Text "KakaoTalk unreplied reminder" color=#FFF1F3F5 size=16
--             Text "Off" color=#FF9AA4B0 size=12
--           Text "Sends periodic Telegram Bot messages when a KakaoTalk notification from the target sender stays unread." color=#FF9AA4B0 size=12 top=4
--           LinearLayout top=12
--             LinearLayout
--               Text "Enable reminder" color=#FFF1F3F5 size=14
--               Text "Stays off until a Telegram Bot Token and Chat ID are set. Clears automatically when the notification is dismissed." color=#FF9AA4B0 size=12 top=2
--             Switch "" color=#FFFFFFFF size=14 off desc="Enable reminder"
--           Text "Sender or chat room name" color=#FF9AA4B0 size=13 top=12
--           Field "공주님" hint="공주님" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
--           Text "Telegram Bot Token" color=#FF9AA4B0 size=13 top=12
--           Field "" hint="123456789:ABCdefGHIjklMNOpqrSTUvwxYZ" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
--           Text "Telegram Chat ID" color=#FF9AA4B0 size=13 top=12
--           Field "" hint="Numeric Chat ID or @channel" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
--           LinearLayout top=12
--             LinearLayout
--               Text "Interval (min)" color=#FF9AA4B0 size=13
--               Field "5" hint="5" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
--             LinearLayout
--               Text "Max repeats" color=#FF9AA4B0 size=13
--               Field "6" hint="6" color=#FFF1F3F5 size=14 bg=#FF141619 stroke=#FF353D47/1 pad=12,0,12,0 top=6
--           LinearLayout top=12
--             LinearLayout
--               Text "Include message preview" color=#FFF1F3F5 size=14
--               Text "Off by default for privacy. When off, alerts send elapsed time and count only." color=#FF9AA4B0 size=12 top=2
--             Switch "" color=#FFFFFFFF size=14 off desc="Include message preview"
-+           Text "Access & Protection" color=#FFF1F3F5 size=16
-  ...
-            LinearLayout top=14
--             Button "Save" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
--             Button "Send test alert" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
--           Text "Off. Add a Telegram Bot Token and Chat ID, then turn this on to watch for unread messages." color=#FF9AA4B0 size=12 top=10
--         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
--           LinearLayout
--             Text "Scripts" color=#FFF1F3F5 size=16
--             Text "" color=#FF56D364 size=12
--           Text "AI clients can run JavaScript on the phone in one call and save scripts to run again. The policy decides what needs your approval; a request you must approve opens as a link the client gives you." color=#FF9AA4B0 size=12 top=4
--           LinearLayout top=10
-  ...
-              LinearLayout
--               Text "Policy" color=#FFF1F3F5 size=14
--               Text "Unavailable while the server is starting" color=#FF9AA4B0 size=12 top=2
--             Text "Change" color=#FF56D364 size=13 pad=10,8,2,8 disabled alpha=0.4 tappable
--           Text "" color=#FF8B96A3 size=12 top=2
--         LinearLayout bg=#FF1C2026 stroke=#FF2A3038/1 pad=18,18,18,18 top=14
 -           Text "Updates" color=#FFF1F3F5 size=16
-+               Text "Connected clients" color=#FFF1F3F5 size=14
-+               Text "None paired yet" color=#FF9AA4B0 size=13 top=2
-+             Button "Revoke All" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 disabled alpha=0.4 tappable
-+           View bg=#FF2A3038 top=14
++           Text "Access & Protection" color=#FFF1F3F5 size=16
   ...
               LinearLayout
 -               Text "DroidPod version" color=#FFF1F3F5 size=14
 -               Text "This phone has <version>. No check yet." color=#FF9AA4B0 size=12 top=2
 -             Button "Check now" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 tappable
++               Text "Connected clients" color=#FFF1F3F5 size=14
++               Text "None paired yet" color=#FF9AA4B0 size=13 top=2
++             Button "Revoke All" color=#FFF87171 size=13 bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 disabled alpha=0.4 tappable
+  ...
+              LinearLayout
+-               Text "Look for new versions" color=#FFF1F3F5 size=14
+-               Text "Asks GitHub once a day which release is the latest. GitHub sees this phone's IP address and nothing else about it." color=#FF9AA4B0 size=12 top=2
+-             Switch "" color=#FFFFFFFF size=14 on desc="Look for new versions"
 +               Text "Protect sensitive apps" color=#FFF1F3F5 size=14
 +               Text "Only apps you select are protected" color=#FF9AA4B0 size=12 top=2
 +             Switch "" color=#FFFFFFFF size=14 on desc="Protect sensitive apps"
@@ -518,14 +460,6 @@ ScrollView
 +               Text "Protected apps" color=#FFF1F3F5 size=14
 +               Text "No apps selected" color=#FF9AA4B0 size=12 top=2
 +             Text "Change" color=#FF6CB6FF size=13 pad=10,8,2,8 tappable
-  ...
-              LinearLayout
--               Text "Look for new versions" color=#FFF1F3F5 size=14
--               Text "Asks GitHub once a day which release is the latest. GitHub sees this phone's IP address and nothing else about it." color=#FF9AA4B0 size=12 top=2
--             Switch "" color=#FFFFFFFF size=14 on desc="Look for new versions"
-+               Text "Control indicator" color=#FFF1F3F5 size=14
-+               Text "Shows a glowing screen border, a status label, and a cursor that glides to each tap and swipe while an agent is in control. Inputs wait up to 0.3 s for the cursor." color=#FF9AA4B0 size=12 top=2
-+             Switch "" color=#FFFFFFFF size=14 on desc="Control indicator"
   ...
               LinearLayout
 -               Text "Let agents update DroidPod" color=#FFF1F3F5 size=14
@@ -561,8 +495,19 @@ ScrollView
 -                   Spinner tint=#FF56D364
 -                   Text "Connecting to Tailscale…" color=#FF9AA4B0 size=13
 -         Text "DroidPod v<version> · OAuth 2.0 (PKCE S256) · Standalone tsnet" color=#FF8B96A3 size=12 top=20
++               Text "Control indicator" color=#FFF1F3F5 size=14
++               Text "Shows a glowing screen border, a status label, and a cursor that glides to each tap and swipe while an agent is in control. Inputs wait up to 0.3 s for the cursor." color=#FF9AA4B0 size=12 top=2
++             Switch "" color=#FFFFFFFF size=14 on desc="Control indicator"
++           View bg=#FF2A3038 top=14
++           LinearLayout top=14
++             LinearLayout
 +               Text "Recent activity" color=#FFF1F3F5 size=14
 +               Text "See which agent did what on this phone" color=#FF9AA4B0 size=12 top=2
 +             Text "View" color=#FF6CB6FF size=13 pad=10,8,2,8 tappable
++           LinearLayout top=14
++             LinearLayout
++               Text "Volume Down pause" color=#FFF1F3F5 size=14
++               Text "Press Volume Down twice within 0.4 seconds to pause remote access. Volume still changes. Other keys are ignored. The shortcut may not work with the screen off." color=#FF9AA4B0 size=12 top=2
++             Switch "" color=#FFFFFFFF size=14 off desc="Volume Down pause"
 > go back
   the app closes

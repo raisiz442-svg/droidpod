@@ -39,9 +39,10 @@ final class ImeEditor {
         void check() throws BridgeException;
     }
 
-    static ImeEditor start(EditorInfo info, InputMethod.AccessibilityInputConnection ic) {
+    /** {@code input} runs right before each step that reaches the app, and reads never call it. */
+    static ImeEditor start(EditorInfo info, InputMethod.AccessibilityInputConnection ic, Check input) {
         if (info == null || ic == null) return null;
-        return new ImeEditor(info, new Connection() {
+        return new ImeEditor(info, input, new Connection() {
             public SurroundingText read(int limit) { return ic.getSurroundingText(limit, limit, 0); }
             public void selectAll() { ic.performContextMenuAction(android.R.id.selectAll); }
             public void select(int start, int end) { ic.setSelection(start, end); }
@@ -55,8 +56,14 @@ final class ImeEditor {
     final int action;
     final boolean noEnter, password, multiline, textEditor;
     private final Connection connection;
+    private final Check input;
 
     ImeEditor(EditorInfo info, Connection connection) {
+        this(info, () -> { }, connection);
+    }
+
+    ImeEditor(EditorInfo info, Check input, Connection connection) {
+        this.input = input;
         pkg = info.packageName;
         action = info.imeOptions & EditorInfo.IME_MASK_ACTION;
         noEnter = (info.imeOptions & EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0;
@@ -92,6 +99,7 @@ final class ImeEditor {
 
     /** Ask the app to select all and check that this is the whole of {@code text}. */
     private void selectWhole(String text, Check check, int limit, int settle) throws BridgeException {
+        input.check();
         connection.selectAll();
         SystemClock.sleep(settle);
         SurroundingText all = read(check, limit);
@@ -102,6 +110,7 @@ final class ImeEditor {
     private void moveToEnd(String text, Check check, int limit, int settle) throws BridgeException {
         int n = text.length();
         check.check();
+        input.check();
         connection.select(n, n);
         SystemClock.sleep(settle);
         SurroundingText end = read(check, limit);
@@ -137,10 +146,12 @@ final class ImeEditor {
             // A short prefix at offset zero does not establish the end. Ask the app to
             // select all and check the actual selection and contents before writing.
             check.check();
+            input.check();  // before touched: a pause here has sent nothing
             touched = true;
             selectWhole(before, check, limit, settle);
             if (append && !before.isEmpty()) moveToEnd(before, check, limit, settle);
             check.check();
+            input.check();
             connection.commit(text);
             // Node edits have their own asynchronous verification. A formatter may
             // change the result, which is a delivered edit with value_matches=false.
@@ -168,6 +179,7 @@ final class ImeEditor {
     }
 
     void submit() throws BridgeException {
+        input.check();
         try {
             connection.submit(action);
         } catch (RuntimeException e) {
@@ -178,8 +190,10 @@ final class ImeEditor {
     void sendKey(int keyCode) throws BridgeException {
         if (password) throw BridgeException.notSent("ime_password", "Cannot send keys to a password field.");
         long t = SystemClock.uptimeMillis();
+        input.check();
         try {
             connection.sendKey(new KeyEvent(t, t, KeyEvent.ACTION_DOWN, keyCode, 0));
+            input.check();
             connection.sendKey(new KeyEvent(t, t, KeyEvent.ACTION_UP, keyCode, 0));
         } catch (RuntimeException e) {
             throw uncertain();
@@ -188,6 +202,7 @@ final class ImeEditor {
 
     void selectAllOnly() throws BridgeException {
         if (password) throw BridgeException.notSent("ime_password", "Cannot select text in a password field.");
+        input.check();
         try {
             connection.selectAll();
         } catch (RuntimeException e) {

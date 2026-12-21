@@ -28,3 +28,4 @@
   refused: the local peer could not prove it holds the link secret (nothing was sent)
 > POST /rpc {"action":"pairing_code"}
   refused: local link has no secret (nothing was sent)
+  state rpcLastAt: 0 -> recorded

@@ -305,4 +305,212 @@ public class SelectorFindTest {
             }
         }
     }
+
+    @Test
+    public void findCheckedAndReadFoldedVsFindOwnText() throws Exception {
+        String p = "com.android.settings";
+        Node root = Node.of(p, "android.widget.FrameLayout", 0, 0, 320, 470).add(
+                Node.of(p, "android.widget.LinearLayout", 0, 40, 320, 100).click().id(p + ":id/row").add(
+                        Node.of(p, "android.widget.TextView", 10, 45, 200, 70).text("Group share"),
+                        Node.of(p, "android.widget.TextView", 10, 70, 200, 95).text("25.93MB"),
+                        Node.of(p, "android.widget.CheckBox", 250, 50, 310, 90).click().check(true).id(p + ":id/checkbox")),
+                Node.of(p, "android.widget.LinearLayout", 0, 100, 320, 160).click().disable().id(p + ":id/row2").add(
+                        Node.of(p, "android.widget.TextView", 10, 105, 200, 130).text("Cache"),
+                        Node.of(p, "android.widget.CheckBox", 250, 110, 310, 150).click().check(false).id(p + ":id/checkbox")));
+        A11y a = new A11y();
+        a.app("Settings", root);
+
+        // read({format:"json"}) keeps folded row text and always emits boolean enabled.
+        JSONObject screen = a.service.captureScreen(new JSONObject("{\"format\":\"json\"}"));
+        JSONArray nodes = screen.getJSONArray("nodes");
+        boolean foundFolded = false;
+        for (int i = 0; i < nodes.length(); i++) {
+            JSONObject n = nodes.getJSONObject(i);
+            assertTrue("read json node must have boolean enabled: " + n, n.get("enabled") instanceof Boolean);
+            if ("row".equals(n.optString("res_id"))) {
+                assertEquals("Group share | 25.93MB", n.getString("text"));
+                assertTrue(n.getBoolean("enabled"));
+                foundFolded = true;
+            }
+            if ("row2".equals(n.optString("res_id"))) {
+                assertFalse(n.getBoolean("enabled"));
+            }
+        }
+        assertTrue(foundFolded);
+
+        // find() preserves each node's own unfolded text and includes checked only on checkable nodes.
+        JSONObject rowFind = find(a, "{\"res_id\":\"row\"}");
+        assertEquals(1, rowFind.getInt("count"));
+        JSONObject rowMatch = rowFind.getJSONArray("matches").getJSONObject(0);
+        assertEquals("", rowMatch.getString("text"));
+        assertTrue(rowMatch.getBoolean("enabled"));
+        assertFalse("non-checkable container omits checked", rowMatch.has("checked"));
+
+        JSONObject cbFind = find(a, "{\"res_id\":\"checkbox\"}");
+        assertEquals(2, cbFind.getInt("count"));
+        JSONObject cb0 = cbFind.getJSONArray("matches").getJSONObject(0);
+        JSONObject cb1 = cbFind.getJSONArray("matches").getJSONObject(1);
+        assertTrue(cb0.has("checked") && cb0.getBoolean("checked"));
+        assertTrue(cb1.has("checked") && !cb1.getBoolean("checked"));
+    }
+
+    @Test
+    public void editableAndClickableFiltersMatchFindSemantics() throws Exception {
+        // Search box ("Weather", editable+clickable) + clickable row holding non-clickable TextView("Weather")
+        // + plain non-clickable description TextView("Weather info") + large root container (clickable, >50% screen).
+        Node root = view("FrameLayout", 0, 0, 320, 470).click().add(
+                view("AutoCompleteTextView", 10, 10, 310, 50).edit().click().text("Weather").id(SHOP + ":id/search"),
+                view("LinearLayout", 0, 60, 320, 110).click().id(SHOP + ":id/result_row").add(
+                        view("TextView", 10, 65, 200, 105).text("Weather")),
+                view("TextView", 10, 120, 310, 150).text("Weather").id(SHOP + ":id/plain_label"),
+                view("Button", 10, 170, 150, 210).click().text("Install").id(SHOP + ":id/install_btn"),
+                view("TextView", 10, 220, 310, 260).text("Do you want to install?").id(SHOP + ":id/install_desc"));
+        A11y a = new A11y();
+        a.app("Shop", root);
+
+        // find() effective clickable matches clickable filter consistently:
+        // - search box: editable=true, clickable=true
+        // - TextView inside result_row: editable=false, clickable=true (via clickable ancestor)
+        // - plain_label under full-screen FrameLayout: editable=false, clickable=false (>50% ancestor does not count)
+        JSONObject allWeather = find(a, "{\"text\":\"Weather\"}");
+        assertEquals(3, allWeather.getInt("count"));
+        JSONArray am = allWeather.getJSONArray("matches");
+        assertTrue(am.getJSONObject(0).getBoolean("editable") && am.getJSONObject(0).getBoolean("clickable"));
+        assertTrue(!am.getJSONObject(1).getBoolean("editable") && am.getJSONObject(1).getBoolean("clickable"));
+        assertTrue(!am.getJSONObject(2).getBoolean("editable") && !am.getJSONObject(2).getBoolean("clickable"));
+
+        // editable:false + clickable:true isolates the result row label (excluding EditText and plain_label).
+        JSONObject rowOnly = find(a, "{\"text\":\"Weather\",\"editable\":false,\"clickable\":true}");
+        assertEquals(1, rowOnly.getInt("count"));
+        assertEquals("TextView", rowOnly.getJSONArray("matches").getJSONObject(0).getString("class"));
+        assertTrue(rowOnly.getJSONArray("matches").getJSONObject(0).getBoolean("clickable"));
+        assertFalse(rowOnly.getJSONArray("matches").getJSONObject(0).getBoolean("editable"));
+
+        // clickable:false isolates plain_label (excluding clickable button/row and EditText).
+        JSONObject nonClickable = find(a, "{\"text\":\"Weather\",\"clickable\":false}");
+        assertEquals(1, nonClickable.getInt("count"));
+        assertEquals("plain_label", nonClickable.getJSONArray("matches").getJSONObject(0).getString("res_id"));
+        assertFalse(nonClickable.getJSONArray("matches").getJSONObject(0).getBoolean("clickable"));
+
+        // editable:true alone finds the search field.
+        JSONObject editOnly = find(a, "{\"editable\":true}");
+        assertEquals(1, editOnly.getInt("count"));
+        assertEquals("search", editOnly.getJSONArray("matches").getJSONObject(0).getString("res_id"));
+
+        // resolveSelector for click resolves {"text":"Weather","editable":false} to result_row (skipping search box).
+        assertEquals("android.widget.LinearLayout@60",
+                resolve(a, "{\"text\":\"Weather\",\"editable\":false}", false));
+        // Without editable:false, both search box and result_row are clickable -> ambiguous_selector.
+        assertEquals("ambiguous_selector",
+                resolve(a, "{\"text\":\"Weather\"}", false));
+        // clickable:false resolves to the plain label itself.
+        assertEquals("android.widget.TextView@120",
+                resolve(a, "{\"text\":\"Weather\",\"clickable\":false}", false));
+        // clickable:true on "Install" skips the description TextView and resolves to the Button.
+        assertEquals("android.widget.Button@170",
+                resolve(a, "{\"text\":\"install\",\"clickable\":true}", false));
+    }
+
+    @Test
+    public void clickTargetAliasWorksAndRejectsMixing() throws Exception {
+        Node root = view("FrameLayout", 0, 0, 320, 470).add(
+                view("AutoCompleteTextView", 10, 10, 310, 50).edit().click().text("Weather").id(SHOP + ":id/search"),
+                view("LinearLayout", 0, 60, 320, 110).click().id(SHOP + ":id/result_row").add(
+                        view("TextView", 10, 65, 200, 105).text("Weather")),
+                view("Button", 10, 170, 150, 210).click().text("Submit").id(SHOP + ":id/submit"));
+        A11y a = new A11y();
+        a.app("Shop", root);
+
+        // target object alias (compatible with phone_type.target) works with boolean filters.
+        JSONObject clicked = a.service.click(new JSONObject(
+                "{\"target\":{\"text\":\"Weather\",\"editable\":false,\"clickable\":true},\"return_tree\":false}"));
+        assertEquals(BridgeException.SENT, clicked.getString("outcome"));
+
+        // target string shorthand works too.
+        JSONObject clickedStr = a.service.click(new JSONObject("{\"target\":\"Submit\",\"return_tree\":false}"));
+        assertEquals(BridgeException.SENT, clickedStr.getString("outcome"));
+
+        // Top-level selector format still works unchanged.
+        JSONObject clickedTop = a.service.click(new JSONObject("{\"text\":\"Submit\",\"return_tree\":false}"));
+        assertEquals(BridgeException.SENT, clickedTop.getString("outcome"));
+
+        // Mixing target with top-level selector keys, node_id, coords, or invalid target is rejected.
+        for (String bad : new String[] {
+                "{\"target\":{\"text\":\"Submit\"},\"text\":\"Submit\"}",
+                "{\"target\":{\"text\":\"Submit\"},\"within\":\"#result_row\"}",
+                "{\"target\":{\"text\":\"Submit\"},\"index\":0}",
+                "{\"target\":{\"text\":\"Submit\"},\"editable\":false}",
+                "{\"target\":{\"text\":\"Submit\"},\"clickable\":true}",
+                "{\"target\":{\"text\":\"Submit\"},\"node_id\":1001}",
+                "{\"target\":{\"text\":\"Submit\"},\"x\":10,\"y\":20}",
+                "{\"target\":{\"text\":\"Submit\"},\"coord_space\":\"screenshot\"}",
+                "{\"target\":\"Submit\",\"text\":\"Submit\"}",
+                "{\"target\":null}",
+                "{\"target\":{}}",
+                "{\"target\":{\"within\":\"#result_row\"}}",
+                "{\"target\":\"   \"}",
+                "{\"target\":123}",
+                "{\"target\":{\"text\":\"Submit\",\"long_click\":true}}",
+                "{\"node_id\":1001,\"clickable\":true}",
+                "{\"text\":\"Submit\",\"editable\":null}",
+                "{\"text\":\"Submit\",\"clickable\":\"true\"}"
+        }) {
+            try {
+                a.service.click(new JSONObject(bad));
+                fail("click should reject " + bad);
+            } catch (BridgeException e) {
+                assertEquals(bad, "invalid_args", e.code);
+                assertEquals(bad, BridgeException.NOT_SENT, e.outcome);
+            }
+        }
+
+        // phone_type hints target when top-level editable/clickable is passed,
+        // and rejects impossible target.editable:false early as invalid_args.
+        long deadline = android.os.SystemClock.uptimeMillis() + 5000;
+        for (String bad : new String[] {
+                "{\"text\":\"hi\",\"editable\":true}",
+                "{\"text\":\"hi\",\"clickable\":true}",
+                "{\"text\":\"hi\",\"target\":{\"text\":\"Weather\",\"editable\":false}}"
+        }) {
+            try {
+                a.service.typeText(new JSONObject(bad), deadline);
+                fail("typeText should reject " + bad);
+            } catch (BridgeException e) {
+                assertEquals(bad, "invalid_args", e.code);
+                assertTrue(e.getMessage(), e.getMessage().contains("target"));
+            }
+        }
+    }
+
+    @Test
+    public void broadBooleanWithinPrunesNestedScopes() throws Exception {
+        Node root = view("FrameLayout", 0, 0, 320, 470);
+        Node cur = root;
+        for (int i = 0; i < 25; i++) {
+            Node next = view("LinearLayout", 0, 0, 320, 470).id(SHOP + ":id/wrap_" + i);
+            cur.add(next);
+            cur = next;
+        }
+        Node submit = view("Button", 10, 100, 150, 140).click().text("Submit").id(SHOP + ":id/submit");
+        cur.add(submit);
+        A11y a = new A11y();
+        a.app("Shop", root);
+
+        JSONObject found = find(a, "{\"text\":\"Submit\",\"within\":{\"editable\":false}}");
+        assertEquals(1, found.getInt("count"));
+        assertEquals("submit", found.getJSONArray("matches").getJSONObject(0).getString("res_id"));
+
+        // Verify pruneNestedScopes collapses all nested descendants down to the single outermost scope.
+        Method prune = PhoneAccessibilityService.class.getDeclaredMethod("pruneNestedScopes", java.util.List.class);
+        prune.setAccessible(true);
+        java.util.List<AccessibilityNodeInfo> all = new java.util.ArrayList<>();
+        AccessibilityNodeInfo walk = a.service.getRootInActiveWindow();
+        while (walk != null) {
+            all.add(walk);
+            walk = walk.getChildCount() > 0 ? walk.getChild(0) : null;
+        }
+        @SuppressWarnings("unchecked")
+        java.util.List<AccessibilityNodeInfo> pruned = (java.util.List<AccessibilityNodeInfo>) prune.invoke(null, all);
+        assertEquals("27 nested scopes collapse to 1 root scope", 1, pruned.size());
+    }
 }

@@ -41,12 +41,17 @@ final class ControlClient {
     }
 
     /** Reads tsfunnel's state and makes its pause flag match the preference. */
-    static void syncControl(Context ctx) {
+    static synchronized void syncControl(Context ctx) {
+        BridgeState before = BridgeState.get();
+        long started = before.childStartedAt;
         try {
             JSONObject st = control("GET", "/control/status", null);
-            boolean want = Prefs.isPaused(ctx);
-            if (st.optBoolean("paused", false) != want) {
-                control("POST", "/control/pause", new JSONObject().put("paused", want));
+            InputPauseGuard state = InputPauseGuard.capture(ctx);
+            // A pause and resume between polls still invalidates existing scripts.
+            if (st.optBoolean("paused", false) != state.pausedAtArrival
+                    || st.optLong("pause_epoch", 0) != state.epoch) {
+                control("POST", "/control/pause", new JSONObject().put("paused", state.pausedAtArrival)
+                        .put("pause_epoch", state.epoch));
             }
             StringBuilder names = new StringBuilder();
             List<BridgeState.ConnectedClient> list = new ArrayList<>();
@@ -95,9 +100,16 @@ final class ControlClient {
             String runtimeAuthUrl = ts == null ? "" : SafeUrls.tailscaleOrEmpty(ts.optString("auth_url", "").trim());
             final String line = hookLine;
             final boolean ok = hookOk;
+            long observedAt = System.currentTimeMillis();
+            boolean sampled = Diagnostics.sample(ctx, before, st.optJSONObject("transport"), ts, observedAt);
             // One answer, one change: a reader never sees the clients of this
             // answer with the scripts or the owner sessions of the last one.
-            BridgeState.update(bs -> {
+            BridgeState after = BridgeState.update(bs -> {
+                if (started == bs.childStartedAt) {
+                    bs.hasListenerSample = sampled;
+                    bs.controlResult = "ok";
+                    bs.controlCheckedAt = bs.controlOkAt = observedAt;
+                }
                 bs.connectedClients = Collections.unmodifiableList(list);
                 bs.clientNames = names.toString();
                 bs.clientCount = st.optInt("client_count", list.size());
@@ -129,9 +141,17 @@ final class ControlClient {
                     }
                 }
             });
+            if (started != 0 && started == after.childStartedAt && !"ok".equals(before.controlResult)) {
+                Diagnostics.record(ctx, Diagnostics.Event.CONTROL_OK);
+            }
         } catch (Exception e) {
             // tsfunnel is starting or restarting; the next poll asks again.
-            BridgeState.update(bs -> {
+            BridgeState after = BridgeState.update(bs -> {
+                if (started == bs.childStartedAt) {
+                    bs.hasListenerSample = false;
+                    bs.controlResult = Diagnostics.failure(e);
+                    bs.controlCheckedAt = System.currentTimeMillis();
+                }
                 bs.clientCount = -1;
                 bs.ownerSessionCount = -1;
                 bs.clientNames = "";
@@ -141,6 +161,10 @@ final class ControlClient {
                 bs.tempPolicyUntil = 0L;
                 bs.savedScripts = Collections.emptyList();
             });
+            if (started != 0 && started == after.childStartedAt
+                    && (before.controlResult == null || "ok".equals(before.controlResult))) {
+                Diagnostics.record(ctx, Diagnostics.Event.CONTROL_LOST);
+            }
         }
         BridgeService.refreshPowerAndDataState(ctx);
         BridgeService.refreshAlertNotification(ctx);
@@ -159,6 +183,7 @@ final class ControlClient {
         } finally {
             // Whatever the answer: tsfunnel also cuts a client off when it cannot write that down.
             Updater.cancelAgentUpdate(clientId);
+            FileTransferStore.shared().clearClient(clientId);
         }
         int status = res.optInt("http_status", 0);
         if (status == 404) {
@@ -228,6 +253,7 @@ final class ControlClient {
             res = control("POST", "/control/revoke_all", new JSONObject());
         } finally {
             Updater.cancelAgentUpdate(null);
+            FileTransferStore.shared().clear();
         }
         if (!res.optBoolean("ok", false)) {
             throw new IOException("revoke_all failed: " + res.optString("error", "unknown"));
@@ -243,6 +269,10 @@ final class ControlClient {
         if (ctx != null) LegacyScreenCapture.release(ctx);
         PhoneAccessibilityService.clearScreenshotsNow();
         return res.optInt("revoked_clients", 0);
+    }
+
+    static int stopRunningScripts() throws Exception {
+        return control("POST", "/control/script-stop", new JSONObject()).getInt("stopped");
     }
 
     /**

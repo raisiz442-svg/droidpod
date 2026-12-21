@@ -75,7 +75,7 @@ const activityTempFull = "temp_full"
 // activityDetails lists the kinds of entries and, for each, the details it
 // may carry.
 var activityDetails = map[string][]string{
-	activityCall:            {"list", "get", "save", "delete"}, // the phone_scripts action
+	activityCall:            {"list", "get", "save", "delete", "copy", "write", "upload", "download"}, // phone_scripts / phone_files actions
 	activityPaired:          {"read", "control"},
 	activityPairingFailed:   nil,
 	activityPairingLocked:   nil,
@@ -123,18 +123,18 @@ var activityCodes = func() map[string]bool {
 		"accessibility_disabled", "action_timeout", "ambiguous_app", "ambiguous_selector", "app_not_found",
 		"append_unsupported", "approval_denied", "approval_pending", "bad_request", "blocked_app",
 		"blocked_notification", "blocked_scheme", "bridge_bad_response", "bridge_error", "bridge_interrupted",
-		"bridge_timeout", "bridge_unreachable", "bridge_unverified", "busy", "clipboard_protected", "clipboard_unavailable",
+		"bridge_timeout", "bridge_unreachable", "bridge_unverified", "busy", "checksum_mismatch", "clipboard_protected", "clipboard_unavailable",
 		"deadline_exceeded", "deep_link_not_allowed",
-		"device_locked", "duplicate_suspected", "field_changed", "file_id_not_found", "gallery_failed", "gesture_cancelled", "gesture_rejected", "gesture_timeout",
+		"device_locked", "duplicate_suspected", "field_changed", "file_id_not_found", "file_too_large", "gallery_failed", "gesture_cancelled", "gesture_rejected", "gesture_timeout",
 		"global_action_failed", "ime_action_failed", "ime_changed", "ime_password", "ime_text_incomplete",
-		"ime_text_unavailable", "ime_unsupported", "ime_unverified", "in_flight", "insufficient_scope", "internal_error",
-		"invalid_args", "invalid_regex", "invalid_url", "launch_failed", "no_active_window",
+		"ime_text_unavailable", "ime_unsupported", "ime_unverified", "in_flight", "insufficient_scope", "insufficient_storage", "internal_error",
+		"invalid_args", "invalid_file_type", "invalid_regex", "invalid_url", "launch_failed", "no_active_window",
 		"no_focused_field", "no_handler", "no_ime_action", "no_list", "no_match", "no_pinch_area", "no_screenshot",
 		"no_scroll_area", "node_disabled", "not_editable", "not_replyable", "not_scrollable", "not_visible",
 		"notification_changed", "notification_gone", "notification_listener_disabled",
 		"notification_listener_unbound", "obscured",
 		"operation_id_conflict", "out_of_bounds", "paused", "protected_ui", "reached_end", "request_cancelled", "revoked",
-		"screen_off", "screenshot_consent", "screenshot_failed", "screenshot_timeout", "script_changed", "script_delete_failed",
+		"save_failed", "save_unconfirmed", "screen_off", "screenshot_consent", "screenshot_failed", "screenshot_timeout", "script_changed", "script_delete_failed",
 		"script_disabled", "script_not_approved", "script_not_found", "script_policy_blocked",
 		"script_save_failed", "set_text_failed", "stale_node", "stale_screenshot", "storage_permission_required", "unknown_action", "unknown_selection", "unknown_tool",
 		"unsupported", "update_agents_off", "update_cancelled", "update_check_failed", "update_not_official",
@@ -179,6 +179,9 @@ type activityEntry struct {
 func (e activityEntry) quiet() bool {
 	if e.Kind != activityCall {
 		return e.Kind == activityPairingFailed || e.Kind == activityPairingLocked
+	}
+	if e.Tool == "phone_files" && (e.Detail == "list" || e.Detail == "get" || e.Detail == "download") {
+		return true
 	}
 	switch e.Result {
 	case activityFailed, outcomeNotSent:
@@ -678,7 +681,7 @@ func (a *App) startCall(ctx context.Context, name string, args map[string]any) (
 		if _, known := toolActions[name]; !known {
 			e.ErrorCode = "unknown_tool"
 		}
-		if name == "phone_scripts" {
+		if name == "phone_scripts" || name == "phone_files" {
 			e.Detail = optString(args, "action")
 		}
 		a.activity.add(e)

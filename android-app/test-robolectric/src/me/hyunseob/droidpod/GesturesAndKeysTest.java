@@ -260,7 +260,8 @@ public class GesturesAndKeysTest {
     }
 
     @Test public void dragStopsBeforeMoveWhenPausedOrProtectedDuringHold() throws Exception {
-        for (boolean pauseCase : new boolean[] {true, false}) {
+        for (int scenario = 0; scenario < 3; scenario++) {
+            boolean pauseCase = scenario != 0;
             TestApp.prefs().edit().putBoolean(Prefs.KEY_PAUSED, false).commit();
             a.clear().app("Canvas", Node.of(APP, "View", 0, 0, 320, 470));
             shadowOf(a.service).getGesturesDispatched().clear();
@@ -278,7 +279,8 @@ public class GesturesAndKeysTest {
             }
             assertEquals(1, shadow.getGesturesDispatched().size());
             if (pauseCase) {
-                TestApp.prefs().edit().putBoolean(Prefs.KEY_PAUSED, true).commit();
+                InputPauseGuard.setPaused(a.service, true);
+                if (scenario == 2) InputPauseGuard.setPaused(a.service, false);
             } else {
                 a.clear().app("Vault", Node.of("com.x8bit.bitwarden", "View", 0, 0, 320, 470));
             }
@@ -432,6 +434,31 @@ public class GesturesAndKeysTest {
                 assertEquals(bs.toString(), half[1], bs.getString("error_code"));
                 assertEquals(0, conn.events.size());
             }
+        }
+    }
+
+    public static class PauseDuringLookup extends PhoneAccessibilityService {
+        @Override public AccessibilityNodeInfo findFocus(int focus) {
+            InputPauseGuard.setPaused(this, true);
+            InputPauseGuard.setPaused(this, false);
+            return null;
+        }
+    }
+
+    @Test @Config(sdk = 35) public void pauseDuringLookupStopsFirstDpadAndLock() throws Exception {
+        PauseDuringLookup service = Robolectric.buildService(PauseDuringLookup.class).create().get();
+        InputPauseGuard.begin(service);
+        try {
+            BridgeException key = assertThrows(BridgeException.class, () ->
+                    service.pressKey(new JSONObject().put("key", "dpad_down"), SystemClock.uptimeMillis() + 5000));
+            assertEquals("paused", key.code);
+            assertEquals("not_sent", key.outcome);
+            BridgeException lock = assertThrows(BridgeException.class, () ->
+                    service.performGlobal(new JSONObject().put("action", "lock")));
+            assertEquals("paused", lock.code);
+            assertTrue(shadowOf(service).getGlobalActionsPerformed().isEmpty());
+        } finally {
+            InputPauseGuard.end();
         }
     }
 

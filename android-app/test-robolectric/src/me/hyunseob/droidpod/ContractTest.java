@@ -92,8 +92,15 @@ public class ContractTest {
                 e.certError = "an earlier cert error";
             });
         }
+        android.content.SharedPreferences history = service.getSharedPreferences("connection_history", 0);
+        history.edit().clear().commit();
         String before = StateDump.all(BridgeState.get());
         ReflectionHelpers.callInstanceMethod(service, "handleTsEvent", ClassParameter.from(String.class, event));
+        if (event.equals("CONTROL_LISTEN_FAILED") || event.startsWith("CONTROL_LISTENING=")
+                || event.startsWith("TS_WATCHDOG_RESTART=")) {
+            assertEquals("observation only", before, StateDump.all(BridgeState.get()));
+            return history.contains("event0");
+        }
         return !before.equals(StateDump.all(BridgeState.get()));
     }
 }

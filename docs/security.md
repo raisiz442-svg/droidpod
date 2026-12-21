@@ -20,10 +20,13 @@ DroidPod gives whoever holds a token the ability to operate your phone. Treat it
   the app shows the lockout under the code, and **Unlock** lifts it and clears the count. Someone who keeps
   sending wrong codes can lock it again, so unlock right before you enter the code. Regenerating the code
   takes effect immediately and does not disconnect approved clients.
-- **Bounded requests.** Everything on the public listener is limited before a token is needed: request
-  bodies (64 KB for OAuth, 1 MB for an MCP request), 30 seconds for a body to arrive, 10 seconds for the
-  headers, 256 open connections, and idle connections are closed after 2 minutes. The MCP event stream and
-  running tool calls have no time limit.
+- **Bounded requests.** The server limits request bodies to 64 KB for OAuth and 1 MB for MCP.
+  It allows 30 seconds to receive a body, 10 seconds to read HTTP/1.x headers and 10 seconds for TLS
+  handshake I/O. Certificate lookup has its own timeout and may outlast the socket deadline.
+  The server accepts up to 256 open connections. In Public Funnel mode each HTTP/2
+  connection can carry up to eight concurrent streams. Across both protocols the server runs at most 256
+  request handlers at once. Idle connections close after 2 minutes. The server imposes no overall time
+  limit on the MCP event stream or running tool calls.
 - **Scopes are enforced.** A client asks for `phone:read`, `phone:control` or both, and the consent page says
   in words what it will be able to do. A token approved for `phone:read` alone can read the screen, apps and
   notifications; the tools that tap, type, scroll, open apps or links, or reply are left out of its tool list
@@ -76,10 +79,17 @@ DroidPod gives whoever holds a token the ability to operate your phone. Treat it
   version of a script the owner was shown (`script_changed` otherwise). `off` is strict: nothing runs, is
   saved or deleted, no approval can be requested, and no temporary full access applies; agents can only
   list and read saved scripts. Temporary full access lasts at most 60 minutes. A policy change that cannot
-  be written to disk is undone. A script stops for good, whatever it catches, on its timeout (at most
-  60 s), on pause, on Revoke, after 30 inputs, on an `unknown` outcome and on every protection refusal,
+  be written to disk is undone. A script stops for good, whatever it catches, on owner stop, request cancellation,
+  an explicit timeout, Pause, Revoke, an `unknown` outcome or any protection refusal,
   including one nested in a step's answer (`screen.error`, `stopped_by`). Script code, arguments and error
   codes a script chose are never written to the log.
+- **The owner decides how much to automate.** A long batch can be legitimate, and even a short loop
+  can repeat a mistake. DroidPod therefore leaves the stopping condition to the script author and lets
+  the caller set an optional deadline. It imposes no default run duration or input quota. A script
+  without an exit condition can keep using CPU and holding the screen until interrupted.
+  In **Settings → Scripts**, **Stop all running scripts** cancels current runs across clients.
+  It leaves the policy and other requests alone. An input already sent may still take effect.
+  To prevent new runs as well, switch the script policy to **Off** or pause DroidPod.
 - **The script engine is contained.** Scripts run in goja, a pure-Go JavaScript engine, with no file,
   network, process or timer access. Source maps are disabled, so a `//# sourceMappingURL=` comment cannot
   make the parser read a file. A value leaving a script (its result, an output, a log line, a phone
@@ -125,12 +135,18 @@ DroidPod gives whoever holds a token the ability to operate your phone. Treat it
   restored phone DroidPod starts empty: set it up and pair your clients again.
 - **Password masking.** Password fields are flagged `password` and their contents are never read back, not
   even their length. Agents can still type into them.
-- **Short-lived file handles.** Only the client that received a JPEG can use its `file_id`, for up to
-  5 minutes. The in-memory cache holds at most 8 files / 8 MiB per client and 32 MiB in total. An expired
-  handle stops working immediately. The cache drops its JPEG on lookup of that handle, on the next
-  insertion or when cleared. Pause, screen off, client revocation, detection of a protected app with
-  the guard on, a change to the protected-app list and service restart clear all handles. A gallery
-  copy that passed its final handle check before pause or revocation can still finish.
+- **Short-lived file handles & Share Inbox.** Only the client that received a screenshot or uploaded a
+  file via `POST /files` can use its `file_id`, for up to 5 minutes. Screenshot handles stay in memory
+  (at most 8 files / 8 MiB per client, 32 MiB total) and are cleared on pause, screen off, client
+  revocation, protected-app detection, protected-app list changes, and service restart. Uploaded handles
+  (up to 8 MiB per file, 16 MiB per client, 32 MiB total) stay in memory and are cleared on pause,
+  client revocation, revoke-all, and service restart. Inline `phone_files` `write` and `get` are capped
+  at 700 KiB; `POST /files` and `GET /files/{id}` require OAuth Bearer with `phone:control`, check pause
+  and revocation, validate MIME allowlists plus magic-byte sniffing, never log file IDs/names/contents,
+  and travel over the sealed loopback link. Reverse file access never reads arbitrary gallery or
+  Download folders: agents can only read their own handles or files in the private Share Inbox
+  (`no_backup/inbox`, max 32 files / 64 MiB, 24 h retention) that the phone owner explicitly confirmed
+  on DroidPod's own Share confirmation dialog (`protected_ui`, unreachable by remote input).
 - **Narrow launch surface.** `phone_open_url` opens `http(s)` only unless a deep link is explicitly allowed,
   and never `intent:`, `file:` or `content:` URLs.
 - **The lock screen holds.** DroidPod stores no PIN, pattern or password and never enters one, so a phone that

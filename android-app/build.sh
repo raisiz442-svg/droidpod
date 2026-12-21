@@ -5,7 +5,7 @@
 # Environment (all optional):
 #   ANDROID_HOME / ANDROID_SDK_ROOT   Android SDK location
 #   JAVA_HOME                         JDK 17 or newer
-#   TARGET_ABI                        arm64-v8a (default) or armeabi-v7a;
+#   TARGET_ABI                        arm64-v8a (default), armeabi-v7a or x86_64;
 #                                     must match the libtsfunnel.so build
 #   KEYSTORE_PATH, KEYSTORE_PASS,     release signing key; without KEYSTORE_PATH
 #   KEY_ALIAS, KEY_PASS               the APK is signed with a local debug key
@@ -84,8 +84,8 @@ echo "Using JDK $(javac -version 2>&1 | awk '{print $2}'), build-tools $BT_VERSI
 # ---- Native binary -----------------------------------------------------------
 TARGET_ABI="${TARGET_ABI:-arm64-v8a}"
 case "$TARGET_ABI" in
-  arm64-v8a|armeabi-v7a) ;;
-  *) die "TARGET_ABI must be arm64-v8a or armeabi-v7a (got: $TARGET_ABI)." ;;
+  arm64-v8a|armeabi-v7a|x86_64) ;;
+  *) die "TARGET_ABI must be arm64-v8a, armeabi-v7a or x86_64 (got: $TARGET_ABI)." ;;
 esac
 
 # Reads the first 20 bytes of an ELF binary and maps little-endian
@@ -103,6 +103,7 @@ detect_elf_abi() {
     return 0
   fi
   case "$class:$data:$machine" in
+    02:01:3e00) echo "x86_64" ;;
     02:01:b700) echo "arm64-v8a" ;;
     01:01:2800) echo "armeabi-v7a" ;;
     *) echo "unsupported ELF (class=0x$class, data=0x$data, machine=0x$machine)" ;;
@@ -113,12 +114,13 @@ TSBIN="$ROOT/tsfunnel/libtsfunnel.so"
 [ -f "$TSBIN" ] || die "$TSBIN not found. Build it first:
   arm64-v8a:   (cd tsfunnel && CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -ldflags=\"-s -w\" -o libtsfunnel.so .)
   armeabi-v7a: (cd tsfunnel && CGO_ENABLED=1 GOOS=android GOARCH=arm GOARM=7 CC=<ndk>/toolchains/llvm/prebuilt/<host>/bin/armv7a-linux-androideabi28-clang go build -ldflags=\"-s -w\" -o libtsfunnel.so .)
+  x86_64:      (cd tsfunnel && CGO_ENABLED=1 GOOS=android GOARCH=amd64 CC=<ndk>/toolchains/llvm/prebuilt/<host>/bin/x86_64-linux-android28-clang go build -ldflags=\"-s -w\" -o libtsfunnel.so .)
   then re-run this script with TARGET_ABI=$TARGET_ABI"
 
 TSBIN_ABI="$(detect_elf_abi "$TSBIN")"
 if [ "$TSBIN_ABI" != "$TARGET_ABI" ]; then
   case "$TSBIN_ABI" in
-    arm64-v8a|armeabi-v7a)
+    arm64-v8a|armeabi-v7a|x86_64)
       die "$TSBIN is built for $TSBIN_ABI, but TARGET_ABI=$TARGET_ABI. Rebuild libtsfunnel.so for $TARGET_ABI or pass TARGET_ABI=$TSBIN_ABI."
       ;;
     *)

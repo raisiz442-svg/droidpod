@@ -4,6 +4,8 @@
   state connectedClients: [] -> [c1|Claude|1765500000]
   state pairingFailures: 0 -> 2
 > tsfunnel reports nothing
+  state controlCheckedAt: 0 -> recorded
+  state controlResult: null -> "connect"
   state clientCount: 1 -> -1
   state clientNames: "Claude" -> ""
   state connectedClients: [c1|Claude|1765500000] -> []
@@ -12,6 +14,8 @@
   state clientNames: "" -> "Claude"
   state connectedClients: [] -> [c1|Claude|1765500000]
 > tsfunnel reports an error
+  state controlOkAt: 0 -> recorded
+  state controlResult: "connect" -> "ok"
   state clientCount: 1 -> 0
   state clientNames: "Claude" -> ""
   state ownerSessionCount: -1 -> 0
@@ -19,6 +23,7 @@
   state pairingFailures: 2 -> 0
   sent to tsfunnel: GET /control/status
 > asked again
+  state controlResult: "ok" -> "failed"
   state clientCount: 0 -> -1
   state ownerSessionCount: 0 -> -1
   sent to tsfunnel: GET /control/status
@@ -35,6 +40,7 @@
   state clientNames: "" -> "Claude"
   state connectedClients: [] -> [c1|Claude|1765500000]
 > tsfunnel answers with nothing
+  state controlResult: "failed" -> "ok"
   state clientCount: 1 -> 0
   state clientNames: "Claude" -> ""
   state ownerSessionCount: -1 -> 0
@@ -46,9 +52,10 @@
   state connectedClients: [] -> [c1|Claude|1765500000]
   state pairingFailures: 0 -> 2
 > tsfunnel is paused, the phone is not, and the pause call fails
+  state controlResult: "ok" -> "failed"
   state clientCount: 1 -> -1
   state clientNames: "Claude" -> ""
   state ownerSessionCount: 0 -> -1
   state connectedClients: [c1|Claude|1765500000] -> []
   sent to tsfunnel: GET /control/status
-  sent to tsfunnel: POST /control/pause {"paused":false}
+  sent to tsfunnel: POST /control/pause {"paused":false,"pause_epoch":0}

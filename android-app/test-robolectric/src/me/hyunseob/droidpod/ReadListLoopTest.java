@@ -9,6 +9,8 @@ import static org.robolectric.Shadows.shadowOf;
 
 import android.view.accessibility.AccessibilityNodeInfo;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -18,7 +20,9 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.shadows.ShadowAccessibilityNodeInfo;
+import org.robolectric.shadows.ShadowAccessibilityService;
 import org.robolectric.shadows.ShadowSystemClock;
+import org.robolectric.util.ReflectionHelpers;
 
 /**
  * Loops of inputs (read_list, scroll) when the screen changes under them: the
@@ -412,5 +416,298 @@ public class ReadListLoopTest {
         assertTrue(r.toString(), texts(r).contains("Inner A"));
         assertTrue(r.toString(), texts(r).contains("Inner B"));
         assertFalse("items outside the scrolled inner list are not mixed in", texts(r).contains("Outside header row"));
+    }
+
+    /** Captures the current screen and returns the node_id matching resId (short or full). */
+    private static int nodeIdForResId(A11y a, String resId) throws Exception {
+        String shortId = resId.contains(":id/") ? resId.substring(resId.indexOf(":id/") + 4) : resId;
+        JSONObject cap = a.service.captureScreen(new JSONObject("{\"format\":\"json\",\"only_interactive\":false}"));
+        JSONArray nodes = cap.getJSONArray("nodes");
+        for (int i = 0; i < nodes.length(); i++) {
+            JSONObject n = nodes.getJSONObject(i);
+            String got = n.optString("res_id", "");
+            if (resId.equals(got) || shortId.equals(got)) return n.getInt("node_id");
+        }
+        fail("node_id not found for res_id=" + resId + " in " + nodes);
+        return -1;
+    }
+
+    /** The AccessibilityNodeInfo stored in the latest tree generation for nodeId. */
+    private static AccessibilityNodeInfo heldNode(A11y a, int nodeId) {
+        Object tree = ReflectionHelpers.getField(a.service, "current");
+        List<?> entries = ReflectionHelpers.getField(tree, "entries");
+        return ReflectionHelpers.getField(entries.get(nodeId % 1000 - 1), "node");
+    }
+
+    /**
+     * When a caller targets a specific node_id with until_text and that node fails
+     * refresh() after an earlier scroll, scroll() must stop with stopped_by=stale_node
+     * without falling back to a root-area gesture or throwing NPE on a later refresh().
+     */
+    @Test
+    public void scrollNodeIdStopsWithStaleNodeWithoutExtraGestureWhenRefreshFails() throws Exception {
+        A11y a = new A11y();
+        Node[] kettle = new Node[1];
+        Node list = list(kettle);
+        a.app("Shop", screen(list));
+        int listId = nodeIdForResId(a, SHOP + ":id/cart_list");
+        AccessibilityNodeInfo heldList = heldNode(a, listId);
+        AtomicInteger scrollCalls = new AtomicInteger();
+        shadowOf(heldList).setOnPerformActionListener((action, args) -> {
+            scrollCalls.incrementAndGet();
+            kettle[0].text("Kettle (2)");
+            shadowOf(heldList).setRefreshReturnValue(false);
+            shadowOf(list.info).setRefreshReturnValue(false);
+            return true;
+        });
+
+        JSONObject r = a.service.scroll(new JSONObject()
+                .put("node_id", listId)
+                .put("until_text", "Nowhere on screen")
+                .put("max_scrolls", 4), deadline());
+
+        assertEquals(r.toString(), BridgeException.SENT, r.getString("outcome"));
+        assertEquals(r.toString(), 1, r.getInt("scrolls"));
+        assertEquals(r.toString(), "accessibility_scroll", r.getString("method"));
+        assertEquals(r.toString(), "stale_node", r.getString("stopped_by"));
+        assertFalse(r.toString(), r.getBoolean("found"));
+        assertFalse(r.toString(), r.optBoolean("reached_end", false));
+        assertFalse(r.toString(), r.optBoolean("max_scrolls_reached", false));
+        assertFalse(r.toString(), r.has("error_code"));
+        assertTrue(r.toString(), r.has("screen"));
+        assertEquals("no further scroll action after refresh failed", 1, scrollCalls.get());
+        assertTrue("no gesture fallback on root after refresh failed",
+                shadowOf(a.service).getGesturesDispatched().isEmpty());
+    }
+
+    /**
+     * Same stale-node stop when the targeted node uses the gesture fallback:
+     * only the first gesture runs, and no second gesture is dispatched after refresh() fails.
+     */
+    @Test
+    public void scrollNodeIdGestureStopsWithoutExtraGestureWhenRefreshFails() throws Exception {
+        A11y a = new A11y();
+        Node list = view("RecyclerView", 0, 40, 320, 400).scroll().id(SHOP + ":id/gesture_list");
+        Node item = view("TextView", 10, 100, 200, 140).text("Item 1");
+        list.add(item);
+        a.app("Shop", screen(list));
+        int listId = nodeIdForResId(a, SHOP + ":id/gesture_list");
+        AccessibilityNodeInfo heldList = heldNode(a, listId);
+
+        ShadowAccessibilityService shadow = shadowOf(a.service);
+        AtomicInteger gestures = new AtomicInteger();
+        List<ShadowAccessibilityService.GestureDispatch> synced = new ArrayList<ShadowAccessibilityService.GestureDispatch>() {
+            @Override
+            public boolean add(ShadowAccessibilityService.GestureDispatch d) {
+                super.add(d);
+                int n = gestures.incrementAndGet();
+                item.text("Item " + (n + 1));
+                if (n == 1) {
+                    shadowOf(heldList).setRefreshReturnValue(false);
+                    shadowOf(list.info).setRefreshReturnValue(false);
+                }
+                d.callback().onCompleted(d.description());
+                return true;
+            }
+        };
+        ReflectionHelpers.setField(shadow, "gesturesDispatched", synced);
+
+        JSONObject r = a.service.scroll(new JSONObject()
+                .put("node_id", listId)
+                .put("until_text", "Nowhere on screen")
+                .put("max_scrolls", 4), deadline());
+
+        assertEquals(r.toString(), BridgeException.SENT, r.getString("outcome"));
+        assertEquals(r.toString(), 1, r.getInt("scrolls"));
+        assertEquals(r.toString(), "gesture_swipe", r.getString("method"));
+        assertEquals(r.toString(), "stale_node", r.getString("stopped_by"));
+        assertFalse(r.toString(), r.getBoolean("found"));
+        assertFalse(r.toString(), r.optBoolean("reached_end", false));
+        assertFalse(r.toString(), r.optBoolean("max_scrolls_reached", false));
+        assertEquals("no gesture after refresh failed", 1, gestures.get());
+        assertEquals("no gesture after refresh failed", 1, shadow.getGesturesDispatched().size());
+    }
+
+    /**
+     * If a targeted node stays refreshable after scroll 1 but loses both scrollable
+     * state and scroll actions, scroll() stops with not_scrollable instead of
+     * falling back to a gesture swipe.
+     */
+    @Test
+    public void scrollNodeIdStopsWithNotScrollableWithoutExtraGesture() throws Exception {
+        A11y a = new A11y();
+        Node[] kettle = new Node[1];
+        Node list = list(kettle);
+        a.app("Shop", screen(list));
+        int listId = nodeIdForResId(a, SHOP + ":id/cart_list");
+        AccessibilityNodeInfo heldList = heldNode(a, listId);
+        AtomicInteger scrollCalls = new AtomicInteger();
+        shadowOf(heldList).setOnPerformActionListener((action, args) -> {
+            scrollCalls.incrementAndGet();
+            kettle[0].text("Kettle (2)");
+            heldList.setScrollable(false);
+            heldList.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
+            list.info.setScrollable(false);
+            list.info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
+            return true;
+        });
+
+        JSONObject r = a.service.scroll(new JSONObject()
+                .put("node_id", listId)
+                .put("until_text", "Nowhere on screen")
+                .put("max_scrolls", 4), deadline());
+
+        assertEquals(r.toString(), BridgeException.SENT, r.getString("outcome"));
+        assertEquals(r.toString(), 1, r.getInt("scrolls"));
+        assertEquals(r.toString(), "accessibility_scroll", r.getString("method"));
+        assertEquals(r.toString(), "not_scrollable", r.getString("stopped_by"));
+        assertFalse(r.toString(), r.getBoolean("found"));
+        assertFalse(r.toString(), r.optBoolean("reached_end", false));
+        assertFalse(r.toString(), r.optBoolean("max_scrolls_reached", false));
+        assertFalse(r.toString(), r.has("error_code"));
+        assertEquals(1, scrollCalls.get());
+        assertTrue("no gesture fallback when node ceases to be scrollable",
+                shadowOf(a.service).getGesturesDispatched().isEmpty());
+    }
+
+    /**
+     * Auto-discovery (no node_id) continues to pick the active scrollable container
+     * across screen updates, and reached_end behavior stays unchanged for both
+     * already-at-end and end-after-scroll cases.
+     */
+    @Test
+    public void scrollAutoDiscoveryAndReachedEndStayIntact() throws Exception {
+        // 1. Auto-discovery re-picks a new scrollable container after scroll 1.
+        A11y a = new A11y();
+        Node[] kettle = new Node[1];
+        Node list1 = list(kettle);
+        a.app("Shop", screen(list1));
+
+        Node item2 = view("TextView", 10, 120, 220, 150).text("Page 2");
+        Node list2 = view("RecyclerView", 0, 40, 320, 400).scroll().id(SHOP + ":id/list2").add(item2);
+        list2.info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
+
+        AtomicInteger list1Calls = new AtomicInteger();
+        AtomicInteger list2Calls = new AtomicInteger();
+        onScroll(list1, (action, args) -> {
+            list1Calls.incrementAndGet();
+            shadowOf(list1.info).setRefreshReturnValue(false);
+            a.clear().app("Shop", screen(list2));
+            return true;
+        });
+        onScroll(list2, (action, args) -> {
+            list2Calls.incrementAndGet();
+            item2.text("Target item");
+            return true;
+        });
+
+        JSONObject autoFound = a.service.scroll(new JSONObject()
+                .put("until_text", "Target item")
+                .put("max_scrolls", 4), deadline());
+        assertEquals(autoFound.toString(), BridgeException.SENT, autoFound.getString("outcome"));
+        assertEquals(autoFound.toString(), 2, autoFound.getInt("scrolls"));
+        assertTrue(autoFound.toString(), autoFound.getBoolean("found"));
+        assertFalse(autoFound.toString(), autoFound.has("stopped_by"));
+        assertEquals(1, list1Calls.get());
+        assertEquals(1, list2Calls.get());
+        assertTrue(shadowOf(a.service).getGesturesDispatched().isEmpty());
+
+        // 2. Named node reaching end after 1 scroll reports reached_end, not stale_node.
+        A11y b = new A11y();
+        Node[] kettleB = new Node[1];
+        Node listB = list(kettleB);
+        b.app("Shop", screen(listB));
+        int listBId = nodeIdForResId(b, SHOP + ":id/cart_list");
+        AccessibilityNodeInfo heldB = heldNode(b, listBId);
+        shadowOf(heldB).setOnPerformActionListener((action, args) -> {
+            kettleB[0].text("Kettle (end)");
+            // View drops forward scroll action once at bottom, keeping backward action.
+            heldB.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
+            heldB.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD);
+            listB.info.removeAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_FORWARD);
+            listB.info.addAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_SCROLL_BACKWARD);
+            return true;
+        });
+        JSONObject ended = b.service.scroll(new JSONObject()
+                .put("node_id", listBId)
+                .put("until_text", "Nowhere")
+                .put("max_scrolls", 4), deadline());
+        assertEquals(ended.toString(), BridgeException.SENT, ended.getString("outcome"));
+        assertEquals(ended.toString(), 1, ended.getInt("scrolls"));
+        assertTrue(ended.toString(), ended.getBoolean("reached_end"));
+        assertFalse(ended.toString(), ended.getBoolean("found"));
+        assertFalse(ended.toString(), ended.has("stopped_by"));
+        assertFalse(ended.toString(), ended.optBoolean("max_scrolls_reached", false));
+        assertTrue(shadowOf(b.service).getGesturesDispatched().isEmpty());
+
+        // 3. Already at end on first scroll still throws not_sent / reached_end.
+        int exhaustedId = nodeIdForResId(b, SHOP + ":id/cart_list");
+        try {
+            b.service.scroll(new JSONObject()
+                    .put("node_id", exhaustedId)
+                    .put("until_text", "Nowhere")
+                    .put("max_scrolls", 4), deadline());
+            fail("already-exhausted list must throw reached_end");
+        } catch (BridgeException e) {
+            assertEquals("reached_end", e.code);
+            assertEquals(BridgeException.NOT_SENT, e.outcome);
+            assertEquals(0, e.toJson(true).getInt("scrolls"));
+            assertTrue(e.toJson(true).getBoolean("reached_end"));
+        }
+        assertTrue(shadowOf(b.service).getGesturesDispatched().isEmpty());
+    }
+
+    /** Guard stops take precedence over stale_node, and a final round does not report stale_node. */
+    @Test
+    public void scrollNodeIdGuardPrecedenceAndFinalRoundContract() throws Exception {
+        // 1. Protected app appearing after scroll 1 reports blocked_app even if node refresh() fails.
+        TestApp.prefs().edit().putBoolean(Prefs.KEY_SENSITIVE_GUARD, true).commit();
+        A11y a = new A11y();
+        Node[] kettle = new Node[1];
+        Node list = list(kettle);
+        a.app("Shop", screen(list));
+        int listId = nodeIdForResId(a, SHOP + ":id/cart_list");
+        AccessibilityNodeInfo heldList = heldNode(a, listId);
+        shadowOf(heldList).setOnPerformActionListener((action, args) -> {
+            kettle[0].text("Kettle (2)");
+            shadowOf(heldList).setRefreshReturnValue(false);
+            shadowOf(list.info).setRefreshReturnValue(false);
+            a.window(android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION, "Vault",
+                    new android.graphics.Rect(0, 300, 320, 470),
+                    Node.of("com.x8bit.bitwarden", "android.widget.FrameLayout", 0, 300, 320, 470));
+            return true;
+        });
+        JSONObject blocked = a.service.scroll(new JSONObject()
+                .put("node_id", listId)
+                .put("until_text", "Nowhere")
+                .put("max_scrolls", 3), deadline());
+        assertEquals(blocked.toString(), "blocked_app", blocked.getString("stopped_by"));
+        assertEquals(blocked.toString(), "blocked_app", blocked.getString("error_code"));
+        assertEquals(blocked.toString(), 1, blocked.getInt("scrolls"));
+        assertTrue(shadowOf(a.service).getGesturesDispatched().isEmpty());
+
+        // 2. Refresh failing after the final allowed round reports max_scrolls_reached, not stale_node.
+        TestApp.prefs().edit().putBoolean(Prefs.KEY_SENSITIVE_GUARD, false).commit();
+        A11y b = new A11y();
+        Node[] kettleB = new Node[1];
+        Node listB = list(kettleB);
+        b.app("Shop", screen(listB));
+        int listBId = nodeIdForResId(b, SHOP + ":id/cart_list");
+        AccessibilityNodeInfo heldB = heldNode(b, listBId);
+        shadowOf(heldB).setOnPerformActionListener((action, args) -> {
+            kettleB[0].text("Kettle (2)");
+            shadowOf(heldB).setRefreshReturnValue(false);
+            shadowOf(listB.info).setRefreshReturnValue(false);
+            return true;
+        });
+        JSONObject capped = b.service.scroll(new JSONObject()
+                .put("node_id", listBId)
+                .put("until_text", "Nowhere")
+                .put("max_scrolls", 1), deadline());
+        assertEquals(capped.toString(), BridgeException.SENT, capped.getString("outcome"));
+        assertEquals(capped.toString(), 1, capped.getInt("scrolls"));
+        assertTrue(capped.toString(), capped.getBoolean("max_scrolls_reached"));
+        assertFalse(capped.toString(), capped.has("stopped_by"));
+        assertTrue(shadowOf(b.service).getGesturesDispatched().isEmpty());
     }
 }

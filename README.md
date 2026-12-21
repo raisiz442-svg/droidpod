@@ -11,7 +11,7 @@
   <a href="https://github.com/HyunSeob/droidpod/releases"><img src="https://img.shields.io/github/v/release/HyunSeob/droidpod?sort=semver" alt="Release"></a>
   <a href="https://github.com/HyunSeob/droidpod/stargazers"><img src="https://img.shields.io/github/stars/HyunSeob/droidpod" alt="GitHub stars"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="License: MIT"></a>
-  <img src="https://img.shields.io/badge/Android-9%2B%20%C2%B7%20arm64%20%2F%20armeabi--v7a-3DDC84" alt="Android 9+ arm64 and armeabi-v7a">
+  <img src="https://img.shields.io/badge/Android-9%2B%20%C2%B7%20arm64%20%2F%20armeabi--v7a%20%2F%20x86__64-3DDC84" alt="Android 9+ arm64, armeabi-v7a and x86_64">
   <img src="https://img.shields.io/badge/MCP-Streamable%20HTTP%20%2B%20OAuth%202.0-8A2BE2" alt="MCP Streamable HTTP + OAuth 2.0">
 </p>
 
@@ -58,7 +58,7 @@ and turn off your computer.
 
 ## Quick start
 
-Use a **spare ARM phone (64-bit or 32-bit) running Android 9 or newer**, a [Tailscale account](https://tailscale.com)
+Use a **spare Android 9+ device (64-bit ARM, 32-bit ARM or `x86_64`)**, a [Tailscale account](https://tailscale.com)
 and a client that supports remote MCP over Streamable HTTP with OAuth.
 
 > **Runs on** Samsung, Xiaomi, Motorola and OnePlus devices with Android 10, 13, 15, 16 and 17, as tested by
@@ -71,7 +71,7 @@ and a client that supports remote MCP over Streamable HTTP with OAuth.
 </p>
 
 1. **Install the APK.** Scan the QR code or open [Install & connect](https://hyunseob.github.io/droidpod/install.html)
-   on the phone. You can also [download the APK and checksums](https://github.com/HyunSeob/droidpod/releases/latest).
+   on the phone. For `x86_64`, choose the `-x86_64.apk` file when you [download the APK and checksums](https://github.com/HyunSeob/droidpod/releases/latest).
 2. **Complete the in-app checks.** Allow notifications, Accessibility and notification access,
    then exempt DroidPod from battery optimization. On Android 13+, you may need
    **App info → ⋮ → Allow restricted settings** first.
@@ -89,6 +89,8 @@ and a client that supports remote MCP over Streamable HTTP with OAuth.
 
 You should see **56,088**. For Tailscale policy examples, client-specific instructions
 and help with blocked callbacks, see the [full setup guide](docs/setup.md).
+If a client loses its connection, open [Connection diagnostics](docs/setup.md#connection-diagnostics)
+under **Settings → Network** on the phone before restarting the server.
 
 <details>
 <summary>Have your agent walk you through setup</summary>
@@ -96,7 +98,7 @@ and help with blocked callbacks, see the [full setup guide](docs/setup.md).
 Paste this into a chat that can read [the agent setup guide](docs/agent-setup.md).
 
 ```text
-Read https://hyunseob.github.io/droidpod/agent-setup.md and guide me through DroidPod setup one step at a time. If the connector is missing or fails, check direct HTTPS access and use OAuth Device Flow if you can store tokens privately and call MCP. I’ll enter the pairing code only on the DroidPod consent page. Verify with phone_status. If phone_status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent. If blocked, tell me which step failed and what to try next.
+Read https://hyunseob.github.io/droidpod/agent-setup.md and guide me through DroidPod setup one step at a time. If there is no MCP connector menu or it fails, do not stop just because that menu is missing: check whether your shell or HTTP tool (such as curl or Python) can send HTTPS requests and save tokens privately in a workspace file (never in chat or logs), and if so use OAuth Device Flow to call MCP directly. I’ll enter the pairing code only on the DroidPod consent page. Verify with phone_status. If phone_status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent. If blocked, tell me which step failed and what to try next.
 ```
 
 </details>
@@ -154,6 +156,14 @@ and can request a screenshot when it needs visual context.
 - **Choose what to protect.** Sensitive App Guard is on by default and covers only your rules under
   **Home → Protected apps**. Upgrading from a version with a built-in list copies the old rules into
   your settings once, preserving your exceptions. The guard cannot identify a banking website in a browser.
+- **Optional hardware pause.** On Home, under **Access & Protection**, turn on **Volume Down pause**
+  and press Volume Down twice within 0.4 seconds. Check for the pause notice before relying on it.
+  Volume still changes. Repeating the shortcut never resumes access; use **Resume** in DroidPod.
+  Pausing blocks further input, but cannot undo an action already sent to Android.
+  The shortcut is off by default. DroidPod declares its ability to request key events, so older
+  Android versions may warn about observing keys even when the shortcut is off. DroidPod only
+  requests events when enabled, ignores other keys and never consumes them. Delivery with the
+  screen off is not guaranteed. Test it on your device and keep the on-screen **Pause** as a fallback.
 - **Webhooks are optional.** Enabling one sends notification content to the destination you configure.
 - **Updates come from GitHub Releases.** DroidPod checks for a new version once a day and installs it
   from the app, or when an agent with control access asks for it. It accepts only a newer DroidPod

@@ -57,8 +57,64 @@ final class LocalLink {
     static final long CLOCK_WINDOW_MS = 5 * 60 * 1000L;
     /** Requests are small JSON documents in both directions. */
     static final int MAX_REQUEST_BYTES = 1 << 20;
-    /** Answers can carry a screenshot. */
+    /** Binary file uploads carry up to 8 MiB plus a small JSON header frame. */
+    static final String FILE_UPLOAD_PATH = "/rpc/file-upload";
+    static final String FILE_DOWNLOAD_PATH = "/rpc/file-download";
+    static final int MAX_FILE_REQUEST_BYTES = (8 << 20) + (64 << 10);
+    static final int MAX_FILE_META_BYTES = 64 << 10;
+    /** Answers can carry a screenshot or downloaded file. */
     static final int MAX_ANSWER_BYTES = 32 << 20;
+
+    static int maxRequestBytesFor(String path) {
+        return FILE_UPLOAD_PATH.equals(path) ? MAX_FILE_REQUEST_BYTES : MAX_REQUEST_BYTES;
+    }
+
+    /** A decoded LocalLink binary file frame: JSON metadata + raw file bytes. */
+    static final class FileFrame {
+        final byte[] metaJson;
+        final byte[] data;
+
+        FileFrame(byte[] metaJson, byte[] data) {
+            this.metaJson = metaJson;
+            this.data = data;
+        }
+    }
+
+    /** Packs [4-byte big-endian metaLen][metaJson][data] for LocalLink binary transfer. */
+    static byte[] encodeFileFrame(byte[] metaJson, byte[] data) throws IOException {
+        byte[] meta = metaJson == null ? new byte[0] : metaJson;
+        byte[] bytes = data == null ? new byte[0] : data;
+        if (meta.length > MAX_FILE_META_BYTES) {
+            throw new IOException("file frame metadata too large");
+        }
+        byte[] out = new byte[4 + meta.length + bytes.length];
+        out[0] = (byte) ((meta.length >>> 24) & 0xff);
+        out[1] = (byte) ((meta.length >>> 16) & 0xff);
+        out[2] = (byte) ((meta.length >>> 8) & 0xff);
+        out[3] = (byte) (meta.length & 0xff);
+        System.arraycopy(meta, 0, out, 4, meta.length);
+        System.arraycopy(bytes, 0, out, 4 + meta.length, bytes.length);
+        return out;
+    }
+
+    /** Unpacks a LocalLink binary file frame. */
+    static FileFrame decodeFileFrame(byte[] frame) throws IOException {
+        if (frame == null || frame.length < 4) {
+            throw new IOException("truncated file frame");
+        }
+        int metaLen = ((frame[0] & 0xff) << 24)
+                | ((frame[1] & 0xff) << 16)
+                | ((frame[2] & 0xff) << 8)
+                | (frame[3] & 0xff);
+        if (metaLen < 0 || metaLen > MAX_FILE_META_BYTES || 4 + metaLen > frame.length) {
+            throw new IOException("invalid file frame metadata length");
+        }
+        byte[] meta = new byte[metaLen];
+        byte[] data = new byte[frame.length - 4 - metaLen];
+        System.arraycopy(frame, 4, meta, 0, metaLen);
+        System.arraycopy(frame, 4 + metaLen, data, 0, data.length);
+        return new FileFrame(meta, data);
+    }
     static final int MAX_SEEN = 1 << 16;
 
     private static final String KEY_LABEL = "droidpod-local-link-v1\n";
@@ -234,9 +290,10 @@ final class LocalLink {
                 length = Long.parseLong(headers.getOrDefault("content-length", "-1"));
             } catch (NumberFormatException ignored) {
             }
+            int maxReq = maxRequestBytesFor(path);
             // The size is checked before a byte of the body is read or stored.
             if (!isToken(id) || ts == null || !("GET".equals(method) || "POST".equals(method))
-                    || length < NONCE_BYTES + TAG_BYTES || length > MAX_REQUEST_BYTES + NONCE_BYTES + TAG_BYTES) {
+                    || length < NONCE_BYTES + TAG_BYTES || length > maxReq + NONCE_BYTES + TAG_BYTES) {
                 writeAnswer(out, 401, null, null);
                 return;
             }

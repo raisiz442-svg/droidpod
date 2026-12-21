@@ -454,9 +454,8 @@ func (a *App) purgeOwnerSessionsLocked(now time.Time) {
 
 // requestIsHTTPS reports whether the browser reached us over HTTPS, so the
 // cookie can be marked Secure. The public listener (Funnel or tailnet) only
-// ever serves HTTPS, so its public base decides; limitListener hides the
-// *tls.Conn from net/http (r.TLS stays nil), which is why the connection is
-// also marked in its context (connIsTLS). Only a plain-HTTP test server with
+// ever serves HTTPS. Keep the connection marker as an independent check
+// through the listener wrapper (connIsTLS). Only a plain-HTTP test server with
 // no public base gets a cookie without Secure.
 func (a *App) requestIsHTTPS(r *http.Request) bool {
 	if strings.HasPrefix(a.publicBase, "https://") || r.TLS != nil || connIsTLS(r.Context()) {

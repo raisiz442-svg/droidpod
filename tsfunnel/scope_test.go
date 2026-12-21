@@ -52,7 +52,11 @@ func TestReadOnlyScopeCannotControl(t *testing.T) {
 		resp := app.handleRPC(ctx, map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
 		names := map[string]bool{}
 		for _, tool := range resp["result"].(map[string]any)["tools"].([]map[string]any) {
-			names[tool["name"].(string)] = true
+			name := tool["name"].(string)
+			names[name] = true
+			if name == "phone_status" || name == "phone_update" {
+				checkConnectionHelp(t, name, tool["description"].(string))
+			}
 		}
 		return names
 	}

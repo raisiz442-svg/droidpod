@@ -43,7 +43,7 @@ func TestControlRequiresLocalSecret(t *testing.T) {
 	ctl := newControlServer(t, app)
 	calls := [][2]string{
 		{"GET", "/control/status"}, {"POST", "/control/revoke"}, {"POST", "/control/revoke_all"},
-		{"POST", "/control/pause"}, {"POST", "/control/webhook"}, {"POST", "/control/network"},
+		{"POST", "/control/pause"}, {"POST", "/control/webhook"}, {"POST", "/control/funnel-check"}, {"POST", "/control/network"},
 	}
 	const body = `{"paused":true,"url":"http://hooks.example/","event":"test"}`
 
@@ -88,7 +88,7 @@ func TestControlRequiresLocalSecret(t *testing.T) {
 
 func TestControlIsNotReachableThroughTheFunnel(t *testing.T) {
 	_, _, srv := newTestApp(t)
-	for _, path := range []string{"/control/status", "/control/revoke", "/control/revoke_all", "/control/pause", "/control/webhook", "/control/network"} {
+	for _, path := range []string{"/control/status", "/control/revoke", "/control/revoke_all", "/control/pause", "/control/webhook", "/control/network", "/control/funnel-check"} {
 		req, _ := http.NewRequest("POST", srv.URL+path, strings.NewReader(`{"paused":true,"url":"http://hooks.example/","event":"test"}`))
 		req.Header.Set("X-Local-Secret", "secret")
 		resp, err := http.DefaultClient.Do(req)

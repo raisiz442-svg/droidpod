@@ -76,7 +76,19 @@ jobs:
           path: android-app/build/droidpod.apk
           if-no-files-found: error
 
-  build-armeabi-v7a:
+  build-ndk:
+    name: build-${{ matrix.abi }}
+    strategy:
+      matrix:
+        include:
+          - abi: armeabi-v7a
+            arch: arm
+            clang: armv7a-linux-androideabi28-clang
+          - abi: x86_64
+            arch: amd64
+            clang: x86_64-linux-android28-clang
+    env:
+      TARGET_ABI: ${{ matrix.abi }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -86,18 +98,21 @@ jobs:
           go-version-file: tsfunnel/go.mod
           cache-dependency-path: tsfunnel/go.sum
 
-      # android/arm requires CGO external linking via the Android NDK clang.
-      - name: Build libtsfunnel.so (android/arm, armeabi-v7a)
+      - name: Build libtsfunnel.so with the Android NDK
+        env:
+          GOARCH: ${{ matrix.arch }}
+          CLANG: ${{ matrix.clang }}
         working-directory: tsfunnel
         run: |
           NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}}"
           if [ -z "$NDK" ] && [ -d "${ANDROID_HOME:-/usr/local/lib/android/sdk}/ndk" ]; then
-            NDK="$(ls -1d "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/ndk/* | sort -V | tail -n 1)"
+            NDK="$(printf '%s\n' "${ANDROID_HOME:-/usr/local/lib/android/sdk}"/ndk/* | sort -V | tail -n 1)"
           fi
-          [ -n "$NDK" ] && [ -d "$NDK" ] || { echo "Android NDK not found on runner." >&2; exit 1; }
-          CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi28-clang"
+          [ -d "$NDK" ] || { echo "Android NDK not found on runner." >&2; exit 1; }
+          CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/$CLANG"
           [ -x "$CC" ] || { echo "NDK clang not found at $CC." >&2; exit 1; }
-          CGO_ENABLED=1 GOOS=android GOARCH=arm GOARM=7 CC="$CC" \
+          if [ "$GOARCH" = arm ]; then export GOARM=7; fi
+          CGO_ENABLED=1 GOOS=android CC="$CC" \
             go build -trimpath -ldflags="-s -w" -o libtsfunnel.so .
 
       - uses: actions/setup-java@v6
@@ -111,24 +126,25 @@ jobs:
 
       - name: Reject mismatched TARGET_ABI in build.sh
         run: |
-          if TARGET_ABI=arm64-v8a ./android-app/build.sh; then
-            echo "Expected build.sh to reject an armeabi-v7a binary when TARGET_ABI=arm64-v8a." >&2
+          if result="$(TARGET_ABI=arm64-v8a ./android-app/build.sh 2>&1)"; then
+            echo "Expected build.sh to reject $TARGET_ABI with TARGET_ABI=arm64-v8a." >&2
             exit 1
           fi
+          echo "$result" | grep -F "built for $TARGET_ABI, but TARGET_ABI=arm64-v8a"
 
-      - name: Build APK (armeabi-v7a, debug-signed)
-        env:
-          TARGET_ABI: armeabi-v7a
+      - name: Build APK (debug-signed)
         run: ./android-app/build.sh
 
       - name: Verify APK ABI and uncompressed native library
         run: |
           "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging android-app/build/droidpod.apk \
-            | grep -Fq "native-code: 'armeabi-v7a'"
+            | grep -Fx "native-code: '$TARGET_ABI'"
           python3 -c '
-          import zipfile
+          import os, zipfile
           with zipfile.ZipFile("android-app/build/droidpod.apk") as z:
-              info = z.getinfo("lib/armeabi-v7a/libtsfunnel.so")
+              expected = "lib/" + os.environ["TARGET_ABI"] + "/libtsfunnel.so"
+              assert [n for n in z.namelist() if n.startswith("lib/") and n.endswith(".so")] == [expected]
+              info = z.getinfo(expected)
               assert info.compress_type == zipfile.ZIP_STORED, f"expected stored, got {info.compress_type}"
               assert info.file_size > 0
           '

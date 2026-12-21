@@ -4,14 +4,14 @@
   "result": {
     "resources": [
       {
-        "description": "Workflows, navigation, selectors, image zoom/crop, direct IME fallback, lists, notification replies, and outcome recovery.",
+        "description": "Workflows, navigation, selectors, image zoom/crop, direct IME fallback, lists, notification replies, connection diagnostics, and outcome recovery.",
         "mimeType": "text/markdown",
         "name": "guide",
         "title": "DroidPod Usage Guide",
         "uri": "droidpod://guide"
       },
       {
-        "description": "Complete phone_script JavaScript API: globals, signatures, defaults, return shapes, catchable vs fatal errors, approval flow, and examples.",
+        "description": "Complete phone_script API including globals, signatures, defaults, return shapes, catchable vs fatal errors, approval flow, and examples.",
         "mimeType": "text/markdown",
         "name": "script-api",
         "title": "DroidPod Script API Reference",

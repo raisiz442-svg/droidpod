@@ -46,6 +46,8 @@ final class StateDump {
     }
 
     private static String text(String name, Object value) {
+        if (name.equals("controlCheckedAt") || name.equals("controlOkAt") || name.equals("childStartedAt")
+                || name.equals("rpcLastAt")) return (long) value == 0 ? "0" : "recorded";
         if (value instanceof String) return ScreenDump.quote((String) value);
         // Points on the device's clock are written relative to now, which stands still in a test.
         if (name.equals("certProvisioningSince") || name.equals("pairingLockedUntilElapsed")) {

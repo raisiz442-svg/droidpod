@@ -13,9 +13,11 @@ public final class Tests {
         RulesTest.run();
         UpdateRulesTest.run();
         MainUiTest.run();
+        VolumePauseTest.run();
         SelectorTest.run();
         ListMergeTest.run();
         KakaoReminderCoreTest.run();
+        FileRulesTest.run();
         System.out.println(Check.checks + " checks, " + Check.failures + " failed");
         if (Check.failures > 0) System.exit(1);
     }

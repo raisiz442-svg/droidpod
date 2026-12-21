@@ -11,7 +11,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.NotificationManager;
 import android.content.ClipData;
-import android.content.ClipDescription;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
@@ -153,6 +152,7 @@ public class MainActivity extends Activity {
     private TextView statusTitle;
     private TextView statusDetail;
     private Button statusActionBtn;
+    private MainUi.Action statusButtonAction;
     private LinearLayout warningBanner;
     private TextView warningText;
     private Button warningActionBtn;
@@ -196,6 +196,11 @@ public class MainActivity extends Activity {
     private AlertDialog pendingSetupDialog;
     /** The activity log, or the question before it is cleared. */
     private AlertDialog activityDialog;
+    private AlertDialog diagnosticsDialog;
+    private TextView diagnosticsReport;
+    private String diagnosticsText;
+    private Button checkFunnel;
+    private boolean checkingFunnel;
     /** The list of protected apps, while it is showing. */
     private AlertDialog guardAppsDialog;
     private TextView webhookBadge;
@@ -225,6 +230,7 @@ public class MainActivity extends Activity {
     private TextView scriptPolicyDetail;
     private TextView scriptPolicyHint;
     private TextView scriptPolicyChange;
+    private TextView stopScripts;
     private LinearLayout scriptTempBox;
     private TextView scriptTempText;
     private LinearLayout scriptsListBox;
@@ -327,6 +333,7 @@ public class MainActivity extends Activity {
         if (isFinishing()) LegacyScreenCapture.cancelConsent(legacyConsentGen);
         if (pendingSetupDialog != null) pendingSetupDialog.dismiss();
         if (activityDialog != null) activityDialog.dismiss();
+        if (diagnosticsDialog != null) diagnosticsDialog.dismiss();
         if (guardAppsDialog != null) guardAppsDialog.dismiss();
         if (updatePermissionDialog != null) updatePermissionDialog.dismiss();
         super.onDestroy();
@@ -532,11 +539,7 @@ public class MainActivity extends Activity {
         statusCol.addView(titleRow);
         statusCol.addView(statusDetail, topMargin(3));
 
-        statusActionBtn = button(getString(R.string.action_pause), false);
         statusBanner.addView(statusCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        LinearLayout.LayoutParams alp = wrap();
-        alp.leftMargin = dp(12);
-        statusBanner.addView(statusActionBtn, alp);
         container.addView(statusBanner);
 
         // 2) Inline Warning / Persistent Setup Checklist Banner (shown when permissions drop, key nears expiry, or OS killed app)
@@ -762,6 +765,16 @@ public class MainActivity extends Activity {
         TextView viewActivity = inlineAction(getString(R.string.action_view), BLUE, true);
         viewActivity.setOnClickListener(v -> showActivity());
         accessCard.addView(settingRow(getString(R.string.activity_title), activityText, viewActivity), topMargin(14));
+        TextView pauseDesc = text(getString(R.string.hardware_pause_desc), 12, TEXT_DIM, false);
+        pauseDesc.setLineSpacing(dp(2), 1f);
+        Switch hardwarePause = new Switch(this);
+        hardwarePause.setThumbTintList(new ColorStateList(states, new int[] {GREEN, GRAY}));
+        hardwarePause.setTrackTintList(new ColorStateList(states, new int[] {withAlpha(GREEN, 0x66), BUTTON_STROKE}));
+        hardwarePause.setMinHeight(dp(48));
+        hardwarePause.setChecked(Prefs.hardwarePauseEnabled(this));
+        hardwarePause.setContentDescription(getString(R.string.hardware_pause_title));
+        hardwarePause.setOnCheckedChangeListener((v, on) -> Prefs.setHardwarePause(this, on));
+        accessCard.addView(settingRow(getString(R.string.hardware_pause_title), pauseDesc, hardwarePause), topMargin(14));
 
         container.addView(accessCard, topMargin(14));
         return container;
@@ -799,6 +812,9 @@ public class MainActivity extends Activity {
         TextView modeHint = text(getString(R.string.settings_network_mode_hint), 12, TEXT_DIM, false);
         modeHint.setLineSpacing(dp(2), 1f);
         netCard.addView(modeHint, topMargin(8));
+        Button diagnostics = button(getString(R.string.diag_title), false);
+        diagnostics.setOnClickListener(v -> showDiagnostics());
+        netCard.addView(diagnostics, topMargin(12));
 
         addDivider(netCard, 16);
         netCard.addView(text(getString(R.string.settings_hostname_label), 13, TEXT_DIM, true), topMargin(14));
@@ -1102,10 +1118,7 @@ public class MainActivity extends Activity {
         statusTitle.setTextColor(textOf(ui.titleTone));
         setText(statusTitle, ui.statusTitle);
         setText(statusDetail, ui.statusDetail);
-        setText(statusActionBtn, ui.statusAction);
-        styleButton(statusActionBtn, ui.statusPrimary);
-        Runnable statusRun = runner(ui.statusRun);
-        statusActionBtn.setOnClickListener(v -> statusRun.run());
+        bindStatusAction(ui);
 
         // Home warning banner when a permission drops, Tailscale key expiry is
         // close, or Android killed the app.
@@ -1233,6 +1246,7 @@ public class MainActivity extends Activity {
         bindStep(settingsSteps[4], ui.tsState, !ui.live,
                 ui.tsTitle, ui.tsDesc, ui.tsAction, ui.tsPrimary, tsRun, ui.tsSubDone, ui.tsSubProgress);
         renderScripts(ui.st);
+        renderDiagnostics(ui.st);
     }
 
     /** Gives a button its label and what a tap does; without an action it stays visible but off. */
@@ -1243,13 +1257,44 @@ public class MainActivity extends Activity {
         button.setOnClickListener(run == null ? null : v -> run.run());
     }
 
+    private void bindStatusAction(MainUi ui) {
+        MainUi.Action next = ui.statusRun;
+        if (statusButtonAction != null && statusButtonAction.act == next.act
+                && TextUtils.equals(statusButtonAction.url, next.url)) {
+            setText(statusActionBtn, ui.statusAction);
+            styleButton(statusActionBtn, ui.statusPrimary);
+            return;
+        }
+
+        // A refresh can land between touch-down and the click. Never give an
+        // existing touch target a different action, especially Pause → Resume.
+        if (statusActionBtn != null) {
+            statusActionBtn.setOnClickListener(null);
+            statusActionBtn.cancelPendingInputEvents();
+            statusBanner.removeView(statusActionBtn);
+        }
+        statusButtonAction = next;
+        statusActionBtn = button(ui.statusAction, ui.statusPrimary);
+        Runnable run = runner(next);
+        statusActionBtn.setOnClickListener(v -> run.run());
+        // A touch that began before this button existed was aimed at the old one. It can still
+        // be delivered after the swap, onto the same spot, so it never reaches the new action.
+        final long placedAt = android.os.SystemClock.uptimeMillis();
+        statusActionBtn.setOnTouchListener((v, e) -> e.getDownTime() < placedAt);
+        LinearLayout.LayoutParams lp = wrap();
+        lp.leftMargin = dp(12);
+        statusBanner.addView(statusActionBtn, lp);
+    }
+
     /** What a tap on a button {@link MainUi} described does. Null when there is nothing to tap. */
     private Runnable runner(MainUi.Action action) {
         if (action == null) return null;
         String url = action.url;
         switch (action.act) {
-            case TOGGLE_PAUSE:
-                return this::togglePause;
+            case PAUSE:
+                return () -> setPaused(true);
+            case RESUME:
+                return () -> setPaused(false);
             case OPEN_TAILSCALE:
                 return () -> openTailscale(url);
             case OPEN_WEB:
@@ -1346,7 +1391,7 @@ public class MainActivity extends Activity {
 
     private String appVersionName() {
         String v = Updater.currentVersion(this);
-        return v.isEmpty() ? "0.10.0" : v;
+        return v.isEmpty() ? "0.12.0" : v;
     }
 
     // ---- Actions ----------------------------------------------------------
@@ -1404,8 +1449,7 @@ public class MainActivity extends Activity {
                 new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri()));
     }
 
-    private void togglePause() {
-        boolean pause = !Prefs.isPaused(this);
+    private void setPaused(boolean pause) {
         BridgeService.setPaused(this, pause);
         updateUi();
         Toast.makeText(this, pause ? R.string.toast_paused : R.string.toast_resumed, Toast.LENGTH_SHORT).show();
@@ -1850,13 +1894,68 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ---- Connection diagnostics ---------------------------------------------
+
+    private void showDiagnostics() {
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout content = new LinearLayout(this);
+        content.setId(R.id.connection_diagnostics);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(22), dp(8), dp(22), dp(16));
+        scroll.addView(content);
+        boolean funnel = Prefs.MODE_FUNNEL.equals(Prefs.networkMode(this));
+        content.addView(text(getString(funnel ? R.string.diag_note : R.string.diag_private), 13, TEXT_DIM, false));
+        checkFunnel = button(getString(R.string.diag_check), false);
+        checkFunnel.setVisibility(funnel ? View.VISIBLE : View.GONE);
+        content.addView(checkFunnel, topMargin(12));
+        Button copyReport = button(getString(R.string.diag_copy), true);
+        content.addView(copyReport, topMargin(8));
+        diagnosticsReport = text("", 13, TEXT, false);
+        diagnosticsReport.setId(R.id.connection_diagnostics);
+        diagnosticsReport.setLineSpacing(dp(3), 1f);
+        content.addView(diagnosticsReport, topMargin(16));
+        copyReport.setOnClickListener(v -> copy(getString(R.string.diag_title), diagnosticsText, true));
+        checkFunnel.setOnClickListener(v -> {
+            BridgeState s = BridgeState.get();
+            if (checkingFunnel || !Diagnostics.canCheck(this, s)) return;
+            checkingFunnel = true;
+            renderDiagnostics(s);
+            Context app = getApplicationContext();
+            new Thread(() -> {
+                try {
+                    Diagnostics.check(app, s.childStartedAt);
+                } finally {
+                    ControlClient.pollControl(app);
+                    handler.post(() -> {
+                        checkingFunnel = false;
+                        renderDiagnostics(BridgeState.get());
+                    });
+                }
+            }, "droidpod-funnel-check").start();
+        });
+        diagnosticsDialog = new AlertDialog.Builder(this).setTitle(R.string.diag_title).setView(scroll)
+                .setPositiveButton(R.string.action_close, null).create();
+        secure(diagnosticsDialog.getWindow());
+        diagnosticsDialog.show();
+        renderDiagnostics(BridgeState.get());
+        ControlClient.pollControl(this);
+    }
+
+    private void renderDiagnostics(BridgeState state) {
+        if (diagnosticsDialog == null || !diagnosticsDialog.isShowing()) return;
+        diagnosticsText = Diagnostics.report(this, state);
+        setText(diagnosticsReport, diagnosticsText);
+        setText(checkFunnel, getString(checkingFunnel ? R.string.diag_checking : R.string.diag_check));
+        setEnabled(checkFunnel, !checkingFunnel && Diagnostics.canCheck(this, state));
+    }
+
     // ---- Recent activity ----------------------------------------------------
 
     /** Opens the activity log. It is read from tsfunnel each time, never kept in the app. */
     private void showActivity() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        // Keeps the list out of what remote clients read; see isActivityLogNode.
+        // Keeps the list out of what remote clients read; see isOwnerOnlyNode.
         box.setId(R.id.activity_log);
         TextView note = text(getString(R.string.activity_note), 12, TEXT_DIM, false);
         note.setLineSpacing(dp(2), 1f);
@@ -2009,6 +2108,10 @@ public class MainActivity extends Activity {
         scriptTempBox.setVisibility(View.GONE);
         card.addView(scriptTempBox, topMargin(10));
 
+        stopScripts = inlineAction(getString(R.string.action_stop_scripts), AMBER_TEXT, true);
+        stopScripts.setOnClickListener(v -> stopRunningScripts());
+        card.addView(stopScripts, topMargin(6));
+
         scriptsEmpty = text(getString(R.string.scripts_empty), 12, HINT, false);
         card.addView(scriptsEmpty, topMargin(12));
 
@@ -2066,6 +2169,7 @@ public class MainActivity extends Activity {
         setText(scriptPolicyDetail, scriptPolicyLabel(st.scriptPolicy));
         setText(scriptPolicyHint, scriptPolicyHintText(st.scriptPolicy));
         setEnabled(scriptPolicyChange, known);
+        setEnabled(stopScripts, known && !"off".equals(effective));
         scriptTempBox.setVisibility(temp ? View.VISIBLE : View.GONE);
         if (temp) {
             String until = android.text.format.DateFormat.getTimeFormat(this).format(new Date(st.tempPolicyUntil));
@@ -2157,6 +2261,20 @@ public class MainActivity extends Activity {
     }
 
     /** Sets the policy (null keeps it) and/or ends a temporary elevation, off the main thread. */
+    private void stopRunningScripts() {
+        new Thread(() -> {
+            int message;
+            try {
+                message = ControlClient.stopRunningScripts() > 0
+                        ? R.string.toast_scripts_stopping : R.string.toast_no_running_scripts;
+            } catch (Exception e) {
+                message = R.string.toast_script_unreachable;
+            }
+            final int toast = message;
+            runOnUiThread(() -> Toast.makeText(this, toast, Toast.LENGTH_SHORT).show());
+        }, "droidpod-script-stop").start();
+    }
+
     private void setScriptPolicy(String policy, boolean clearTemp) {
         new Thread(() -> {
             String message;
@@ -2577,9 +2695,9 @@ public class MainActivity extends Activity {
         ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
         if (cm == null || value == null || value.isEmpty()) return;
         ClipData clip = ClipData.newPlainText(what, value);
-        if (sensitive && Build.VERSION.SDK_INT >= 33) {
+        if (sensitive) {
             PersistableBundle extras = new PersistableBundle();
-            extras.putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true);
+            extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
             clip.getDescription().setExtras(extras);
         }
         cm.setPrimaryClip(clip);

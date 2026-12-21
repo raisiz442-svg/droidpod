@@ -30,12 +30,14 @@ type controlClient struct {
 }
 
 type controlStatus struct {
+	Transport *transportSnapshot `json:"transport,omitempty"`
 	// ClientCount counts the clients that hold a token. Registering is open to
 	// anyone who can reach the Funnel, so a registration alone is not access.
 	ClientCount     int             `json:"client_count"`
 	TokenCount      int             `json:"token_count"`
 	RegisteredCount int             `json:"registered_count"`
 	Clients         []controlClient `json:"clients"`
+	PauseEpoch      int64           `json:"pause_epoch"`
 	Paused          bool            `json:"paused"`
 	// Webhook is the outcome of recent webhook deliveries, for the app's
 	// status line. It holds no URL, secret or notification content.
@@ -71,7 +73,22 @@ func (a *App) isPaused() bool { return a.paused.Load() }
 
 // setPaused sets the kill switch and reports whether that changed it.
 func (a *App) setPaused(paused bool) bool {
-	if a.paused.Swap(paused) == paused {
+	return a.syncPause(paused, nil)
+}
+
+// An epoch change survives a pause and resume between two Android polls.
+// Serialize cancellation with registration so no old script inherits the new epoch.
+func (a *App) syncPause(paused bool, epoch *int64) bool {
+	a.runsMu.Lock()
+	defer a.runsMu.Unlock()
+	changed := a.paused.Swap(paused) != paused
+	if (changed && paused) || (epoch != nil && *epoch != a.pauseEpoch.Load()) {
+		a.cancelRunsLocked("", errScriptPaused)
+	}
+	if epoch != nil {
+		a.pauseEpoch.Store(*epoch)
+	}
+	if !changed {
 		return false
 	}
 	log.Printf("[Control] paused=%v", paused)
@@ -97,12 +114,16 @@ func (a *App) controlStatus() controlStatus {
 		TokenCount:      len(a.state.Tokens),
 		RegisteredCount: len(a.state.Clients),
 		Clients:         []controlClient{},
+		PauseEpoch:      a.pauseEpoch.Load(),
 		Paused:          a.isPaused(),
 		Webhook:         a.webhooks.snapshot(),
 		Activity:        activity,
 	}
 	if wd := a.watchdog.Load(); wd != nil {
 		st.Tailscale = wd.snapshot()
+	}
+	if stats := a.transport.Load(); stats != nil {
+		st.Transport = stats.snapshot()
 	}
 	st.Pairing = a.pairingStatusLocked()
 	pol := a.scriptPolicyLocked()
@@ -220,6 +241,7 @@ func writeControlJSON(w http.ResponseWriter, status int, v any) {
 
 func (a *App) controlHandler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("/control/funnel-check", a.controlFunnelCheck)
 	mux.HandleFunc("/control/status", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			writeControlJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method_not_allowed"})
@@ -281,7 +303,8 @@ func (a *App) controlHandler() http.Handler {
 			return
 		}
 		var body struct {
-			Paused *bool `json:"paused"`
+			Paused *bool  `json:"paused"`
+			Epoch  *int64 `json:"pause_epoch"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&body); err != nil || body.Paused == nil {
 			writeControlJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "paused (boolean) is required"})
@@ -289,7 +312,7 @@ func (a *App) controlHandler() http.Handler {
 		}
 		// The app repeats its setting on every poll that finds it different,
 		// and hands it to a new process at launch; only a change is recorded.
-		if changed := a.setPaused(*body.Paused); changed {
+		if changed := a.syncPause(*body.Paused, body.Epoch); changed {
 			kind := activityResumed
 			if *body.Paused {
 				kind = activityPaused
@@ -309,6 +332,13 @@ func (a *App) controlHandler() http.Handler {
 		writeControlJSON(w, http.StatusOK, map[string]any{"ok": true, "cleared_failures": failures})
 	})
 	mux.HandleFunc("/control/webhook", a.handleControlWebhook)
+	mux.HandleFunc("/control/script-stop", func(w http.ResponseWriter, r *http.Request) {
+		if !readControlBody(w, r, &struct{}{}) {
+			return
+		}
+		n := a.cancelRunsWithCause("", errOwnerStop)
+		writeControlJSON(w, http.StatusOK, map[string]any{"ok": true, "stopped": n})
+	})
 	mux.HandleFunc("/control/script-policy", a.controlScriptPolicy)
 	mux.HandleFunc("/control/script-update", a.controlScriptUpdate)
 	mux.HandleFunc("/control/script-delete", a.controlScriptDelete)
@@ -392,6 +422,7 @@ func (a *App) serveControl(addr string) {
 		if err != nil {
 			if msg := err.Error(); msg != lastErr {
 				lastErr = msg
+				emit("CONTROL_LISTEN_FAILED")
 				log.Printf("[Control] listen %s failed, retrying: %v", addr, err)
 			}
 			time.Sleep(2 * time.Second)

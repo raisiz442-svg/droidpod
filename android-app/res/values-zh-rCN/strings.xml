@@ -140,8 +140,8 @@
     <string name="action_copy_setup_prompt">复制设置提示词</string>
     <string name="clipboard_agent_prompt">智能体提示词</string>
     <!-- Keep MCP tool names and OAuth protocol identifiers (RFC 8628, phone:read, phone:control, phone_status) untranslated. -->
-    <string name="prompt_setup_funnel">帮我通过 %1$s 上的 DroidPod 连接我的 Android 手机，使用 Streamable HTTP 和 OAuth。如果你直接处理 OAuth，在对方声明支持时使用 RFC 8628 设备流程。注册 urn:ietf:params:oauth:grant-type:device_code，并请求 phone:read phone:control，不要使用 localhost 回调。向我显示请求码和验证链接，妥善保管令牌并轮询等待批准。如果你无法添加远程 MCP 服务器，请指导我完成连接器设置。我只会在 DroidPod 授权页面输入配对码。授权完成后，调用 phone_status 并报告任何设置问题。如果 phone_status 调用成功且你支持技能，请只询问一次我是否要安装可选的 DroidPod 技能（https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md）。只有在我明确同意后才能安装。</string>
-    <string name="prompt_setup_tailnet">帮我通过 %1$s 上的 DroidPod 连接我的 Android 手机，使用 Streamable HTTP 和 OAuth。MCP 客户端必须位于我的 Tailnet 中。如果你直接处理 OAuth，在对方声明支持时使用 RFC 8628 设备流程。注册 urn:ietf:params:oauth:grant-type:device_code，并请求 phone:read phone:control，不要使用 localhost 回调。向我显示请求码和验证链接，妥善保管令牌并轮询等待批准。如果你无法添加远程 MCP 服务器，请指导我完成连接器设置。我只会在 DroidPod 授权页面输入配对码。授权完成后，调用 phone_status 并报告任何设置问题。如果 phone_status 调用成功且你支持技能，请只询问一次我是否要安装可选的 DroidPod 技能（https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md）。只有在我明确同意后才能安装。</string>
+    <string name="prompt_setup_funnel">帮我通过 %1$s 上的 DroidPod 连接我的 Android 手机，使用 Streamable HTTP 和 OAuth（指南：https://hyunseob.github.io/droidpod/agent-setup.md）。如果没有 MCP 连接器菜单或连接失败，不要仅因此停止：请检查你的终端或 HTTP 工具（如 curl 或 Python）能否直接发送 HTTPS 请求，并将令牌私密保存在工作区文件中（切勿输出到聊天或日志）；如果可以，请使用 RFC 8628 设备流程（注册 urn:ietf:params:oauth:grant-type:device_code，不使用 localhost 回调请求 phone:read phone:control，向我显示请求码和验证链接并轮询等待批准）直接调用 MCP。仅当两种方式都不可行时，再指导我完成连接器设置并说明在哪一步受阻。我只会在 DroidPod 授权页面输入配对码。授权完成后，调用 phone_status 并报告任何设置问题。如果 phone_status 调用成功且你支持技能，请只询问一次我是否要安装可选的 DroidPod 技能（https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md）。只有在我明确同意后才能安装。</string>
+    <string name="prompt_setup_tailnet">帮我通过 %1$s 上的 DroidPod 连接我的 Android 手机，使用 Streamable HTTP 和 OAuth（指南：https://hyunseob.github.io/droidpod/agent-setup.md）。MCP 客户端必须位于我的 Tailnet 中。如果没有 MCP 连接器菜单或连接失败，不要仅因此停止：请检查你的终端或 HTTP 工具（如 curl 或 Python）能否直接发送 HTTPS 请求，并将令牌私密保存在工作区文件中（切勿输出到聊天或日志）；如果可以，请使用 RFC 8628 设备流程（注册 urn:ietf:params:oauth:grant-type:device_code，不使用 localhost 回调请求 phone:read phone:control，向我显示请求码和验证链接并轮询等待批准）直接调用 MCP。仅当两种方式都不可行时，再指导我完成连接器设置并说明在哪一步受阻。我只会在 DroidPod 授权页面输入配对码。授权完成后，调用 phone_status 并报告任何设置问题。如果 phone_status 调用成功且你支持技能，请只询问一次我是否要安装可选的 DroidPod 技能（https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md）。只有在我明确同意后才能安装。</string>
     <string name="prompt_first">调用 phone_status 检查我的 Android 手机。如果 phone_status 调用成功且你支持技能，请只询问一次我是否要安装可选的 DroidPod 技能（https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md）。只有在我明确同意后才能安装。根据我的目标，提出三个你可以用这台手机完成的有用任务，并提供一个计算器演示。等我选择后再继续。</string>
 
     <!-- Home Access & Protection Card -->
@@ -171,6 +171,8 @@
         <item quantity="other">涵盖 %1$d 个已安装的应用</item>
     </plurals>
     <string name="guard_apps_refused">无法保护：%1$s 会出现在所有屏幕上</string>
+    <string name="hardware_pause_title">按音量减键暂停</string>
+    <string name="hardware_pause_desc">在 0.4 秒内连按两次音量减键即可暂停远程访问。音量仍会降低。此快捷方式会忽略其他按键，息屏时可能无法使用。</string>
     <string name="overlay_title">操控指示器</string>
     <string name="overlay_desc">智能体操控期间显示发光的屏幕边框、状态标签，以及滑向每次点按和滑动位置的光标。输入会等待光标最多 0.3 秒。</string>
     <string name="overlay_controlling">%1$s 正在操控</string>
@@ -211,6 +213,9 @@
     <string name="webhook_test_server_starting">上次测试失败：服务器正在启动，请稍后重试。</string>
 
     <!-- Settings: Scripts -->
+    <string name="action_stop_scripts">停止所有正在运行的脚本</string>
+    <string name="toast_scripts_stopping">已请求停止所有正在运行的脚本</string>
+    <string name="toast_no_running_scripts">没有正在运行的脚本</string>
     <string name="settings_scripts_title">脚本</string>
     <string name="settings_scripts_desc">AI 客户端可以在手机上一次运行 JavaScript，并保存脚本以便再次运行。由策略决定哪些操作需要你批准；需要批准的请求会以客户端提供的链接打开。</string>
     <string name="settings_scripts_policy_label">策略</string>
@@ -284,6 +289,7 @@
     <string name="toast_overlay_on">操控指示器已启用。</string>
     <string name="toast_overlay_off">操控指示器已隐藏。</string>
     <string name="toast_paused">已暂停。远程访问已关闭。</string>
+    <string name="toast_hardware_paused">已暂停。请打开 DroidPod，点按「继续」以恢复远程访问。</string>
     <string name="toast_resumed">已继续。已连接的客户端可再次访问这台手机。</string>
     <string name="toast_client_revoked">已撤销 %1$s。</string>
     <string name="toast_client_already_revoked">%1$s 此前已被撤销。</string>
@@ -381,7 +387,12 @@
     <string name="activity_tool_drag">拖动屏幕</string>
     <string name="activity_tool_pinch">双指缩放</string>
     <string name="activity_tool_clipboard">访问了剪贴板</string>
-    <string name="activity_tool_files">将图片复制到相册</string>
+    <string name="activity_tool_files">将文件复制到手机存储</string>
+    <string name="activity_tool_files_write">保存了文件到手机</string>
+    <string name="activity_tool_files_list">查看了共享文件列表</string>
+    <string name="activity_tool_files_get">读取了共享文件</string>
+    <string name="activity_tool_files_upload">上传了文件到 DroidPod</string>
+    <string name="activity_tool_files_download">从 DroidPod 下载了文件</string>
     <string name="activity_tool_key">按下特殊按键</string>
     <string name="activity_tool_global_action">按下系统按键</string>
     <string name="activity_tool_open_app">打开应用</string>
@@ -503,4 +514,83 @@
     <string name="toast_kakao_reminder_add_telegram_first">请先添加 Telegram Bot Token 和 Chat ID。</string>
     <string name="toast_kakao_reminder_saved">已保存 KakaoTalk 提醒设置。</string>
     <string name="toast_kakao_reminder_off">KakaoTalk 提醒已关闭。</string>
+    <!-- Share Inbox -->
+    <string name="share_inbox_label">DroidPod 收件箱</string>
+    <string name="share_inbox_title">添加到 DroidPod 收件箱</string>
+    <string name="share_inbox_note">已连接的控制权限代理可在 24 小时内读取 DroidPod 收件箱中的文件。</string>
+    <string name="share_inbox_confirm">添加到收件箱</string>
+    <string name="share_inbox_cancel">取消</string>
+    <string name="share_inbox_unsupported">没有可添加的支持文件（最大 8 MB 的 JPEG、PNG、WebP、PDF、TXT、CSV）。</string>
+    <string name="share_inbox_skipped">已跳过 %1$d 个不支持或超过大小限制的项目。</string>
+    <string name="share_inbox_failed">无法将共享文件保存到 DroidPod 收件箱。</string>
+    <plurals name="share_inbox_added">
+        <item quantity="other">已添加 %1$d 个文件到 DroidPod 收件箱</item>
+    </plurals>
+
+    <!-- Connection diagnostics -->
+    <string name="diag_title">连接诊断</string>
+    <string name="diag_copy">复制诊断信息</string>
+    <string name="diag_check">检测 Public Funnel</string>
+    <string name="diag_checking">正在检测…</string>
+    <string name="diag_note">检测会从本机访问自己的 HTTPS 服务，无法确认其他网络能否访问或 MCP 能否通过认证。TLS 统计包含自检。点击复制只会将下方报告放入剪贴板，不会自动发送。</string>
+    <string name="diag_private">仅 Tailnet 模式下不检测公网连接。点击复制只会将下方报告放入剪贴板，不会自动发送。</string>
+    <string name="diag_local">%1$s · 暂停 %2$s\n服务运行中 %3$s\ntsfunnel 启动 %4$s\nRPC 监听 %5$s · 上次 RPC %6$s</string>
+    <string name="diag_control">本地控制 · %1$s · %2$s\n上次成功 %3$s</string>
+    <string name="diag_listener">监听就绪 %1$s · 正在获取证书 %2$s</string>
+    <string name="diag_result">本机检测 · %1$s\n%2$s · %3$s</string>
+    <string name="diag_sample">最近的监听统计</string>
+    <string name="diag_cached">已保存的统计 · 可能已过时</string>
+    <string name="diag_empty">尚无监听统计</string>
+    <string name="diag_stats">上次接受连接 %1$s\nTLS 成功 %2$d 次 · 最近 %3$s\nTLS 失败 %4$d 次 · 最近 %5$s\n其中超时 %6$d 次\n上次 HTTP（不含自检）%7$s\n上次 MCP 请求 %8$s</string>
+    <string name="diag_history">近期事件 · 最新在前</string>
+    <string name="diag_app_exit">上次应用退出 · %1$s · %2$s</string>
+    <string name="diag_app">应用启动</string>
+    <string name="diag_from">更新前版本</string>
+    <string name="diag_service_start">服务启动</string>
+    <string name="diag_service_stop">服务停止</string>
+    <string name="diag_bind">RPC 监听失败</string>
+    <string name="diag_funnel_start">tsfunnel 启动 · 公网</string>
+    <string name="diag_tailnet_start">tsfunnel 启动 · Tailnet</string>
+    <string name="diag_exit">tsfunnel 退出</string>
+    <string name="diag_nonzero">tsfunnel 以非零状态退出</string>
+    <string name="diag_supervisor">tsfunnel 启动或监控失败</string>
+    <string name="diag_listen">开始监听</string>
+    <string name="diag_ready">监听就绪</string>
+    <string name="diag_listener_error">监听失败</string>
+    <string name="diag_cert_error">证书错误</string>
+    <string name="diag_ts_error">Tailscale 启动失败</string>
+    <string name="diag_yes">是</string>
+    <string name="diag_no">否</string>
+    <string name="diag_unknown">未知</string>
+    <string name="diag_ok">已响应</string>
+    <string name="diag_timeout">超时</string>
+    <string name="diag_connect">连接失败</string>
+    <string name="diag_refused">无法验证本地服务或请求被拒绝</string>
+    <string name="diag_failed">无有效响应</string>
+    <string name="diag_updated">应用更新</string>
+    <string name="diag_memory">内存不足</string>
+    <string name="diag_crash">崩溃</string>
+    <string name="diag_anr">应用无响应</string>
+    <string name="diag_success">本机收到 HTTPS 响应</string>
+    <string name="diag_dns">DNS 查询失败</string>
+    <string name="diag_tcp">TCP 连接失败或地址非公网</string>
+    <string name="diag_tls">TLS 握手失败</string>
+    <string name="diag_http">无 HTTP 响应或响应异常</string>
+    <string name="diag_no_control">本地控制无响应</string>
+    <string name="diag_unavailable">无法检测</string>
+    <string name="diag_online">在线</string>
+    <string name="diag_offline">离线</string>
+    <string name="diag_stopped">已停止</string>
+    <string name="diag_expired">密钥已过期</string>
+    <string name="diag_login">需要登录</string>
+    <string name="diag_milestones">自开始起 · TCP %1$s · TLS %2$s</string>
+    <string name="diag_control_lost">本地控制失败</string>
+    <string name="diag_control_back">本地控制已响应</string>
+    <string name="diag_joined">已加入 Tailscale</string>
+    <string name="diag_login_event">需要登录 Tailscale</string>
+    <string name="diag_watchdog">Tailscale 请求重启</string>
+    <string name="diag_ts_offline">Tailscale 离线</string>
+    <string name="diag_ts_online">Tailscale 在线</string>
+    <string name="diag_control_bound">本地控制开始监听</string>
+    <string name="diag_control_bind_failed">本地控制端口监听失败</string>
 </resources>

@@ -63,7 +63,7 @@ final class RpcDispatcher {
      * phone. The wait ends as soon as the app is there.
      */
     private static final long OPEN_WAIT_MS = 8000;
-    private static final long OPEN_WAIT_MAX_MS = 10000;
+    private static final int OPEN_WAIT_MAX_MS = 10000;
     private static final Set<String> NOTIFICATIONS_KEYS = new HashSet<>(Arrays.asList(
             "package_filter", "limit", "only_replyable"));
     private static final int JOURNAL_SIZE = 5;
@@ -90,17 +90,39 @@ final class RpcDispatcher {
     /** The last few inputs, so a client that got "unknown" can see what really happened. */
     private static final ArrayDeque<JournalEntry> journal = new ArrayDeque<>();
 
+    private static boolean isReadOnlyFilesCall(String action, JSONObject p) {
+        if (!"files".equals(action) || p == null) return false;
+        String op = p.optString("action", "");
+        return "list".equals(op) || "get".equals(op);
+    }
+
     /**
      * Runs one RPC and always answers with a result object: failures are
      * structured (outcome / error_code) rather than thrown, so the MCP client
      * can tell "nothing happened" from "something may have happened".
      */
     JSONObject dispatch(String action, JSONObject p, long deadline, String callerName, long leaseTtlMs) {
+        if (InputPauseGuard.attached() || !MUTATING.contains(action)) {
+            return dispatchOnce(action, p, deadline, callerName, leaseTtlMs);
+        }
+        InputPauseGuard.begin(ctx);
+        try {
+            return dispatchOnce(action, p, deadline, callerName, leaseTtlMs);
+        } finally {
+            InputPauseGuard.end();
+        }
+    }
+
+    private JSONObject dispatchOnce(String action, JSONObject p, long deadline, String callerName, long leaseTtlMs) {
         boolean mutating = MUTATING.contains(action);
+        // phone_files list/get stay behind phone:control (MUTATING contract), but read
+        // files without touching the screen so they never block screen inputs or evict
+        // the 5-entry input journal.
+        boolean serializeInput = mutating && !isReadOnlyFilesCall(action, p);
         boolean showOverlay = OVERLAY_ACTIONS.contains(action);
         PhoneAccessibilityService ax = showOverlay ? PhoneAccessibilityService.instance : null;
         // A read can carry the previous control's full TTL. Never renew from the read path.
-        ControlScreenHold hold = ax == null || !mutating || leaseTtlMs <= 0
+        ControlScreenHold hold = ax == null || !serializeInput || leaseTtlMs <= 0
                 || ("global_action".equals(action) && "wake".equalsIgnoreCase(p.optString("action")))
                 ? null : ax.screenHold;
         // Capture before checking pause so a quick pause/resume also invalidates this request.
@@ -108,21 +130,22 @@ final class RpcDispatcher {
         // tsfunnel already refuses everything while paused; this holds even if
         // the two ever disagree. Only the consent page's code lookup passes,
         // and tsfunnel does not approve anything while paused either.
-        if (Prefs.isPaused(ctx) && !"pairing_code".equals(action)) {
+        if (InputPauseGuard.blocked(ctx) && !"pairing_code".equals(action)) {
             PhoneAccessibilityService.clearScreenshotsNow();
+            FileTransferStore.shared().clear();
             return BridgeException.guarded("paused", "DroidPod is paused on the phone.").toJson(true);
         }
-        if (!mutating) {
+        if (!serializeInput) {
             if (showOverlay) screenCaller = p.optString(PARAM_CALLER_ID, "");
             boolean overlayStarted = startOverlay(ax, callerName, action);
             JSONObject result;
             try {
                 result = dispatchInner(action, p, deadline);
             } catch (BridgeException e) {
-                result = failure(e, p, false);
+                result = failure(e, p, mutating);
             } catch (Throwable t) {
                 Log.e(TAG, "RPC " + action + " failed", t);
-                result = BridgeException.failed("internal_error", String.valueOf(t)).toJson(false);
+                result = BridgeException.failed("internal_error", String.valueOf(t)).toJson(mutating);
             }
             if (overlayStarted) finishOverlay(ax, result, leaseTtlMs);
             return result;
@@ -283,22 +306,50 @@ final class RpcDispatcher {
                 if ("read".equals(p.opt("action"))) return "clipboard read";
                 if ("write".equals(p.opt("action"))) return "clipboard write";
                 return "clipboard";
-            case "files":
-                // The file_id is a capability token: the journal keeps only the destination.
+            case "files": {
+                // file_id, filename and payload stay out of the journal.
+                String op = p.optString("action", "");
+                if ("write".equals(op)) return "write -> " + shorten(p.optString("destination", ""));
+                if ("list".equals(op)) return "list " + shorten(p.optString("location", FileRules.LOC_INBOX));
+                if ("get".equals(op)) return "get";
                 return "copy -> " + shorten(p.optString("destination", ""));
+            }
             case "click": {
                 String how;
-                if (p.has("node_id")) how = "node_id=" + p.optInt("node_id");
-                else if (p.has("text")) how = "text=\"" + shorten(p.optString("text")) + "\"";
-                else if (p.has("res_id")) how = "res_id=" + p.optString("res_id");
-                else if (p.has("desc")) how = "desc=\"" + shorten(p.optString("desc")) + "\"";
-                else if (p.has("text_regex")) how = "text_regex";
-                else if (p.has("class")) how = "class=" + shorten(p.optString("class"));
-                else how = "(" + p.optInt("x") + "," + p.optInt("y") + ")"
-                        + ("screenshot".equals(p.optString("coord_space")) ? " screenshot px" : " screen px");
-                if (p.has("text") && p.has("res_id")) how += " res_id=" + p.optString("res_id");
-                if (p.has("within")) how += " within";
-                if (p.has("index")) how += " index=" + p.optInt("index");
+                if (p.has("node_id")) {
+                    how = "node_id=" + p.optInt("node_id");
+                } else if (p.has("x") || p.has("y")) {
+                    how = "(" + p.optInt("x") + "," + p.optInt("y") + ")"
+                            + ("screenshot".equals(p.optString("coord_space")) ? " screenshot px" : " screen px");
+                } else {
+                    JSONObject sp = p;
+                    Object t = p.opt("target");
+                    if (t instanceof JSONObject) {
+                        sp = (JSONObject) t;
+                        how = "";
+                    } else if (t instanceof String) {
+                        how = "text=\"" + shorten((String) t) + "\"";
+                        sp = null;
+                    } else {
+                        how = "";
+                    }
+                    if (sp != null) {
+                        if (sp.has("text")) how = "text=\"" + shorten(sp.optString("text")) + "\"";
+                        else if (sp.has("res_id")) how = "res_id=" + sp.optString("res_id");
+                        else if (sp.has("desc")) how = "desc=\"" + shorten(sp.optString("desc")) + "\"";
+                        else if (sp.has("hint")) how = "hint=\"" + shorten(sp.optString("hint")) + "\"";
+                        else if (sp.has("text_regex")) how = "text_regex";
+                        else if (sp.has("class")) how = "class=" + shorten(sp.optString("class"));
+                        else if (sp.has("editable")) how = "editable=" + sp.optBoolean("editable");
+                        else if (sp.has("clickable")) how = "clickable=" + sp.optBoolean("clickable");
+                        else if (p.has("target")) how = "target";
+                        else how = "(" + p.optInt("x") + "," + p.optInt("y") + ")"
+                                + ("screenshot".equals(p.optString("coord_space")) ? " screenshot px" : " screen px");
+                        if (sp.has("text") && sp.has("res_id")) how += " res_id=" + sp.optString("res_id");
+                        if (sp.has("within")) how += " within";
+                        if (sp.has("index")) how += " index=" + sp.optInt("index");
+                    }
+                }
                 return (p.optBoolean("double_click") ? "double-click "
                         : p.optBoolean("long_click") ? "long-click " : "click ") + how;
             }
@@ -369,7 +420,7 @@ final class RpcDispatcher {
         PhoneAccessibilityService ax = PhoneAccessibilityService.instance;
 
         if ("status".equals(action)) {
-            PhoneAccessibilityService.rejectUnknownKeys(p, NO_KEYS, false, "phone_status", null);
+            PhoneAccessibilityService.validateOptions(p, NO_KEYS, false, "phone_status", null);
             PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
             BridgeService.refreshPowerAndDataState(ctx);
             boolean accessibilityEnabled = ax != null;
@@ -452,23 +503,23 @@ final class RpcDispatcher {
         }
 
         if ("list_apps".equals(action)) {
-            PhoneAccessibilityService.rejectUnknownKeys(p, LIST_APPS_KEYS, false, "phone_list_apps", null);
+            PhoneAccessibilityService.validateOptions(p, LIST_APPS_KEYS, false, "phone_list_apps", null);
             return listApps(p.optString("query", ""));
         }
 
         if ("open_app".equals(action)) {
-            PhoneAccessibilityService.rejectUnknownKeys(p, OPEN_APP_KEYS, true, "phone_open_app", null);
+            PhoneAccessibilityService.validateOptions(p, OPEN_APP_KEYS, true, "phone_open_app", null);
             return openApp(p, deadline);
         }
 
         if ("open_url".equals(action)) {
-            PhoneAccessibilityService.rejectUnknownKeys(p, OPEN_URL_KEYS, true, "phone_open_url", null);
+            PhoneAccessibilityService.validateOptions(p, OPEN_URL_KEYS, true, "phone_open_url", null);
             return openUrl(p, deadline);
         }
 
         if ("release".equals(action)) {
             // The client gave the screen up (phone_release); tsfunnel holds the lease itself.
-            PhoneAccessibilityService.rejectUnknownKeys(p, RELEASE_KEYS, false, "phone_release", null);
+            PhoneAccessibilityService.validateOptions(p, RELEASE_KEYS, false, "phone_release", null);
             // An input goes on when the client that sent it hangs up, and the
             // screen is not free before it has ended.
             if (!inputLock.tryLock()) {
@@ -485,7 +536,7 @@ final class RpcDispatcher {
         }
 
         if ("update".equals(action)) {
-            PhoneAccessibilityService.rejectUnknownKeys(p, NO_KEYS, true, "phone_update", null);
+            PhoneAccessibilityService.validateOptions(p, NO_KEYS, true, "phone_update", null);
             // Leaves a second to answer in after a check that took all it could.
             return Updater.fromAgent(ctx, p.optString(PARAM_CALLER_ID, ""),
                     Math.max(1000L, deadline - SystemClock.uptimeMillis() - 1000L));
@@ -508,11 +559,15 @@ final class RpcDispatcher {
                         : BridgeException.failed("notification_listener_disabled", msg);
             }
             if (reply) return ns.reply(p, p.optString(PARAM_CALLER_ID, ""));
-            PhoneAccessibilityService.rejectUnknownKeys(p, NOTIFICATIONS_KEYS, false, "phone_notifications", null);
+            PhoneAccessibilityService.validateOptions(p, NOTIFICATIONS_KEYS, false, "phone_notifications", null);
             return ns.getNotifications(
                     p.optString("package_filter", ""),
-                    p.optInt("limit", 30),
+                    PhoneAccessibilityService.boundedInt(p, "limit", 30, 1, 100, false),
                     p.optBoolean("only_replyable", false));
+        }
+
+        if ("files".equals(action)) {
+            return PhoneFiles.dispatch(ctx, ax, p);
         }
 
         if (ax == null) {
@@ -543,11 +598,8 @@ final class RpcDispatcher {
         if ("click".equals(action)) {
             return ax.click(p);
         }
-        if ("files".equals(action)) {
-            return ax.files(p);
-        }
         if ("clipboard".equals(action)) {
-            PhoneAccessibilityService.rejectUnknownKeys(p, CLIPBOARD_KEYS, true, "phone_clipboard", null);
+            PhoneAccessibilityService.validateOptions(p, CLIPBOARD_KEYS, true, "phone_clipboard", null);
             ax.guardInput(false);
             if ("read".equals(p.opt("action")) && !p.has("text")) {
                 return ClipboardActivity.read(ax, deadline);
@@ -661,7 +713,7 @@ final class RpcDispatcher {
      * since both normally take a fraction of their limit.
      */
     private static long openWaitEnd(JSONObject p, Integer timeoutMs, long deadline) throws BridgeException {
-        long timeout = timeoutMs == null ? OPEN_WAIT_MS : Math.max(0, Math.min(timeoutMs, OPEN_WAIT_MAX_MS));
+        long timeout = timeoutMs == null ? OPEN_WAIT_MS : timeoutMs;
         long now = SystemClock.uptimeMillis();
         long left = Math.max(0, deadline - now);
         return now + Math.min(timeout, Math.max(left - PhoneAccessibilityService.finishReserveMs(p), left / 2));
@@ -673,9 +725,10 @@ final class RpcDispatcher {
 
     private JSONObject openApp(JSONObject p, long deadline) throws Exception {
         PhoneAccessibilityService.parseSettle(p, true);
-        Integer timeoutMs = PhoneAccessibilityService.strictInt(p, "timeout_ms", true);
+        Integer timeoutMs = p.has("timeout_ms")
+                ? PhoneAccessibilityService.boundedInt(p, "timeout_ms", 0, 0, OPEN_WAIT_MAX_MS, true) : null;
         String appQuery = p.optString("app", "");
-        if (appQuery.trim().isEmpty()) throw BridgeException.notSent("invalid_args", "app is required.");
+        if (Selector.blank(appQuery)) throw BridgeException.notSent("invalid_args", "app is required.");
         boolean guard = Prefs.sensitiveGuardEnabled(ctx);
         // Checked on the request as well, so a protected package is refused
         // the same way whether or not it is installed.
@@ -696,6 +749,7 @@ final class RpcDispatcher {
         PhoneAccessibilityService.Snapshot before = ax != null ? ax.snapshot() : null;
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
         try {
+            InputPauseGuard.beforeInput(ctx);
             ctx.startActivity(launch);
         } catch (RuntimeException e) {
             throw BridgeException.notSent("launch_failed", String.valueOf(e.getMessage()));
@@ -714,7 +768,8 @@ final class RpcDispatcher {
 
     private JSONObject openUrl(JSONObject p, long deadline) throws Exception {
         PhoneAccessibilityService.SettleMode settleMode = PhoneAccessibilityService.parseSettle(p, true);
-        Integer timeoutMs = PhoneAccessibilityService.strictInt(p, "timeout_ms", true);
+        Integer timeoutMs = p.has("timeout_ms")
+                ? PhoneAccessibilityService.boundedInt(p, "timeout_ms", 0, 0, OPEN_WAIT_MAX_MS, true) : null;
         String url = p.optString("url", "").trim();
         if (url.isEmpty()) throw BridgeException.notSent("invalid_args", "url is required.");
         String waitPkg = p.isNull("wait_package") ? null : p.optString("wait_package").trim();
@@ -777,6 +832,7 @@ final class RpcDispatcher {
         PhoneAccessibilityService ax = PhoneAccessibilityService.instance;
         PhoneAccessibilityService.Snapshot before = ax != null ? ax.snapshot() : null;
         try {
+            InputPauseGuard.beforeInput(ctx);
             ctx.startActivity(view);
         } catch (ActivityNotFoundException e) {
             throw BridgeException.notSent("no_handler", "No app on the phone opens " + scheme + ": links.");

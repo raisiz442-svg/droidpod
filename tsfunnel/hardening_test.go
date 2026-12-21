@@ -21,9 +21,8 @@ import (
 
 // ---------------------------------------------------------------- Secure cookie
 
-// The public listener wraps its TLS listener in limitListener, which hides
-// the *tls.Conn from net/http (r.TLS is nil). The owner cookie must still be
-// Secure, with no X-Forwarded-Proto involved.
+// The owner cookie must stay Secure through the connection limiter without
+// relying on X-Forwarded-Proto.
 func TestOwnerCookieSecureThroughLimitListenerTLS(t *testing.T) {
 	app, _, _ := newTestApp(t)
 	app.publicBase = "" // only the connection itself can say it is TLS

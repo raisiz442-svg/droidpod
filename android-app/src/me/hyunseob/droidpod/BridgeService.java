@@ -201,13 +201,14 @@ public class BridgeService extends Service {
      */
     public static void setPaused(Context ctx, boolean paused) {
         Context app = ctx.getApplicationContext();
-        app.getSharedPreferences(Prefs.PREFS, MODE_PRIVATE).edit().putBoolean(Prefs.KEY_PAUSED, paused).commit();
+        InputPauseGuard.setPaused(app, paused);
         Log.i(TAG, "paused=" + paused);
         if (paused) {
             PhoneAccessibilityService.releaseScreenHold();
             PhoneAccessibilityService.hideOverlayNow();
             LegacyScreenCapture.release(app);
             PhoneAccessibilityService.clearScreenshotsNow();
+            FileTransferStore.shared().clear();
             Updater.cancelAgentUpdate(null);
         }
         BridgeService svc = instance;
@@ -263,6 +264,7 @@ public class BridgeService extends Service {
         running = true;
         BridgeState.update(bs -> bs.serviceRunning = true);
         instance = this;
+        Diagnostics.record(this, Diagnostics.Event.SERVICE_START);
         Prefs.getPairingCode(this);
         Prefs.webhookUrl(this);
         refreshPowerAndDataState(this);
@@ -323,6 +325,12 @@ public class BridgeService extends Service {
             if (am == null) return;
             List<ApplicationExitInfo> exits = am.getHistoricalProcessExitReasons(getPackageName(), 0, 5);
             if (exits == null || exits.isEmpty()) return;
+            for (ApplicationExitInfo exit : exits) {
+                if (getPackageName().equals(exit.getProcessName())) {
+                    Diagnostics.lastExit(this, exit);
+                    break;
+                }
+            }
             ApplicationExitInfo latest = exits.get(0);
             long ts = latest.getTimestamp();
             SharedPreferences sp = getSharedPreferences(Prefs.PREFS, MODE_PRIVATE);
@@ -387,12 +395,13 @@ public class BridgeService extends Service {
             while (running) {
                 try (ServerSocket server = new ServerSocket(LOCAL_RPC_PORT, 16, InetAddress.getByName("127.0.0.1"))) {
                     rpcServer = server;
+                    BridgeState.update(bs -> bs.rpcListening = running);
                     reported = false;
                     Log.i(TAG, "Local RPC server listening on 127.0.0.1:" + LOCAL_RPC_PORT);
                     while (running) {
                         Socket sock = server.accept();
                         try {
-                            rpcPool.execute(() -> handleLocalHttp(sock));
+                            rpcPool.execute(InputPauseGuard.atArrival(this, () -> handleLocalHttp(sock)));
                         } catch (RuntimeException e) {
                             try {
                                 sock.close();
@@ -402,7 +411,9 @@ public class BridgeService extends Service {
                     }
                 } catch (Exception e) {
                     if (!running) break;
+                    BridgeState.update(bs -> bs.rpcListening = false);
                     if (!reported) {
+                        Diagnostics.record(this, Diagnostics.Event.RPC_FAILED);
                         reported = true;
                         Log.e(TAG, "Local RPC server cannot listen on 127.0.0.1:" + LOCAL_RPC_PORT
                                 + " (is another app using the port?); retrying", e);
@@ -419,8 +430,16 @@ public class BridgeService extends Service {
         try {
             sock.setSoTimeout(15000);
             localLink.serve(sock, (method, path, body) -> {
-                if (!"POST".equals(method) || !"/rpc".equals(path)) {
+                if (!"POST".equals(method) || !("/rpc".equals(path)
+                        || LocalLink.FILE_UPLOAD_PATH.equals(path) || LocalLink.FILE_DOWNLOAD_PATH.equals(path))) {
                     return new LocalLink.Answer(404, "{\"ok\":false,\"error\":\"not_found\"}".getBytes(StandardCharsets.UTF_8));
+                }
+                BridgeState.update(bs -> bs.rpcLastAt = System.currentTimeMillis());
+                if (LocalLink.FILE_UPLOAD_PATH.equals(path)) {
+                    return PhoneFiles.handleBinaryUpload(this, body);
+                }
+                if (LocalLink.FILE_DOWNLOAD_PATH.equals(path)) {
+                    return PhoneFiles.handleBinaryDownload(this, PhoneAccessibilityService.instance, body);
                 }
                 JSONObject resp = new JSONObject();
                 try {
@@ -434,7 +453,11 @@ public class BridgeService extends Service {
                     // Set here on every request, so a client cannot name another one in its arguments.
                     params.put(RpcDispatcher.PARAM_CALLER_ID, req.optString("caller_id", ""));
                     long leaseTtlMs = Math.max(0L, req.optLong("lease_ttl_ms", 0L));
-                    JSONObject result = rpc.dispatch(action, params, SystemClock.uptimeMillis() + budget, callerName, leaseTtlMs);
+                    // Reject an old script even before the control sync reaches Go.
+                    JSONObject result = req.has("script_epoch")
+                            && req.getLong("script_epoch") != InputPauseGuard.capture(this).epoch
+                            ? BridgeException.guarded("paused", "DroidPod was paused on the phone.").toJson(true)
+                            : rpc.dispatch(action, params, SystemClock.uptimeMillis() + budget, callerName, leaseTtlMs);
                     resp.put("ok", true);
                     resp.put("result", result);
                     // tsfunnel passes it on to the client, next to a result.
@@ -468,6 +491,7 @@ public class BridgeService extends Service {
         UiStrings strings = AndroidStrings.of(this);
         BridgeState.update(bs -> out[0] = TsEvents.apply(bs, event, tailnetOnly, elapsedNow, strings));
         if (out[0].status != null) updateStatus(out[0].status);
+        Diagnostics.event(this, event);
         if (out[0].refreshAlert) refreshAlertNotification(this);
     }
 
@@ -597,12 +621,14 @@ public class BridgeService extends Service {
         if (instance == this) instance = null;
         BridgeState.update(bs -> {
             bs.serviceRunning = false;
+            bs.rpcListening = false;
             bs.clientCount = -1;
             bs.funnelReady = false;
         });
         PhoneAccessibilityService.releaseScreenHold();
         LegacyScreenCapture.release(this);
         PhoneAccessibilityService.clearScreenshotsNow();
+        FileTransferStore.shared().clear();
         supervisor.unregisterNetworkCallback();
         if (powerReceiver != null) {
             try {
@@ -617,6 +643,7 @@ public class BridgeService extends Service {
             if (rpcServer != null) rpcServer.close();
         } catch (Exception ignored) {
         }
+        Diagnostics.record(this, Diagnostics.Event.SERVICE_STOP);
         rpcPool.shutdownNow();
         super.onDestroy();
     }

@@ -144,8 +144,8 @@
     <string name="action_copy_setup_prompt">Copy setup prompt</string>
     <string name="clipboard_agent_prompt">Agent prompt</string>
     <!-- Keep MCP tool names and OAuth protocol identifiers (RFC 8628, phone:read, phone:control, phone_status) untranslated. -->
-    <string name="prompt_setup_funnel">Help me connect my Android phone via DroidPod at %1$s using Streamable HTTP and OAuth. If you handle OAuth directly, use RFC 8628 Device Flow when advertised. Register for urn:ietf:params:oauth:grant-type:device_code and request phone:read phone:control without a localhost callback. Show me the request code and verification link, keep tokens private and poll for approval. If you cannot add a remote MCP server, guide me through connector settings. I will enter the pairing code only on the DroidPod consent page. Once authorized, call phone_status and report any setup issues. If phone_status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent.</string>
-    <string name="prompt_setup_tailnet">Help me connect my Android phone via DroidPod at %1$s using Streamable HTTP and OAuth. The MCP client must be on my tailnet. If you handle OAuth directly, use RFC 8628 Device Flow when advertised. Register for urn:ietf:params:oauth:grant-type:device_code and request phone:read phone:control without a localhost callback. Show me the request code and verification link, keep tokens private and poll for approval. If you cannot add a remote MCP server, guide me through connector settings. I will enter the pairing code only on the DroidPod consent page. Once authorized, call phone_status and report any setup issues. If phone_status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent.</string>
+    <string name="prompt_setup_funnel">Help me connect my Android phone via DroidPod at %1$s using Streamable HTTP and OAuth (guide: https://hyunseob.github.io/droidpod/agent-setup.md). If there is no MCP connector menu or it fails, do not stop just because that menu is missing: check whether your shell or HTTP tool (such as curl or Python) can send HTTPS requests and save tokens privately in a workspace file (never in chat or logs), and if so use RFC 8628 Device Flow (register for urn:ietf:params:oauth:grant-type:device_code, request phone:read phone:control without a localhost callback, show the request code and verification link, poll for approval) to call MCP directly. Only if neither route works, guide me through connector settings and report which step failed. I will enter the pairing code only on the DroidPod consent page. Once authorized, call phone_status and report any setup issues. If phone_status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent.</string>
+    <string name="prompt_setup_tailnet">Help me connect my Android phone via DroidPod at %1$s using Streamable HTTP and OAuth (guide: https://hyunseob.github.io/droidpod/agent-setup.md). The MCP client must be on my tailnet. If there is no MCP connector menu or it fails, do not stop just because that menu is missing: check whether your shell or HTTP tool (such as curl or Python) can send HTTPS requests and save tokens privately in a workspace file (never in chat or logs), and if so use RFC 8628 Device Flow (register for urn:ietf:params:oauth:grant-type:device_code, request phone:read phone:control without a localhost callback, show the request code and verification link, poll for approval) to call MCP directly. Only if neither route works, guide me through connector settings and report which step failed. I will enter the pairing code only on the DroidPod consent page. Once authorized, call phone_status and report any setup issues. If phone_status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent.</string>
     <string name="prompt_first">Call phone_status to check my Android phone. If phone_status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent. Based on my goals, suggest three useful tasks you can do with it. Offer a Calculator demo. Wait for me to choose.</string>
 
     <!-- Home Access & Protection Card -->
@@ -182,6 +182,9 @@
     <string name="overlay_desc">Shows a glowing screen border, a status label, and a cursor that glides to each tap and swipe while an agent is in control. Inputs wait up to 0.3 s for the cursor.</string>
     <string name="overlay_controlling">%1$s is controlling</string>
     <string name="overlay_default_agent">Agent</string>
+
+    <string name="hardware_pause_title">Volume Down pause</string>
+    <string name="hardware_pause_desc">Press Volume Down twice within 0.4 seconds to pause remote access. Volume still changes. Other keys are ignored. The shortcut may not work with the screen off.</string>
 
     <!-- Settings: Network -->
     <string name="settings_network_title">Network</string>
@@ -220,6 +223,9 @@
     <string name="webhook_test_server_starting">Last test failed: the server is starting. Try again in a moment.</string>
 
     <!-- Settings: Scripts -->
+    <string name="action_stop_scripts">Stop all running scripts</string>
+    <string name="toast_scripts_stopping">Stop requested for all running scripts</string>
+    <string name="toast_no_running_scripts">No scripts are running</string>
     <string name="settings_scripts_title">Scripts</string>
     <string name="settings_scripts_desc">AI clients can run JavaScript on the phone in one call and save scripts to run again. The policy decides what needs your approval; a request you must approve opens as a link the client gives you.</string>
     <string name="settings_scripts_policy_label">Policy</string>
@@ -293,6 +299,7 @@
     <string name="toast_overlay_on">Control indicator enabled.</string>
     <string name="toast_overlay_off">Control indicator hidden.</string>
     <string name="toast_paused">Paused. Remote access is off.</string>
+    <string name="toast_hardware_paused">Paused. Open DroidPod to resume remote access.</string>
     <string name="toast_resumed">Resumed. Connected clients can reach this phone again.</string>
     <string name="toast_client_revoked">Revoked %1$s.</string>
     <string name="toast_client_already_revoked">%1$s was already revoked.</string>
@@ -401,7 +408,12 @@
     <string name="activity_tool_drag">Dragged on screen</string>
     <string name="activity_tool_pinch">Pinch-zoomed</string>
     <string name="activity_tool_clipboard">Accessed the clipboard</string>
-    <string name="activity_tool_files">Copied an image to the gallery</string>
+    <string name="activity_tool_files">Copied a file to phone storage</string>
+    <string name="activity_tool_files_write">Saved a file to the phone</string>
+    <string name="activity_tool_files_list">Listed shared files</string>
+    <string name="activity_tool_files_get">Read a shared file</string>
+    <string name="activity_tool_files_upload">Uploaded a file to DroidPod</string>
+    <string name="activity_tool_files_download">Downloaded a file from DroidPod</string>
     <string name="activity_tool_key">Pressed a special key</string>
     <string name="activity_tool_global_action">Pressed a system button</string>
     <string name="activity_tool_open_app">Opened an app</string>
@@ -526,4 +538,84 @@
     <string name="toast_kakao_reminder_add_telegram_first">Add a Telegram Bot Token and Chat ID first.</string>
     <string name="toast_kakao_reminder_saved">KakaoTalk reminder saved.</string>
     <string name="toast_kakao_reminder_off">KakaoTalk reminder is off.</string>
+    <!-- Share Inbox -->
+    <string name="share_inbox_label">DroidPod Inbox</string>
+    <string name="share_inbox_title">Add to DroidPod Inbox</string>
+    <string name="share_inbox_note">Connected agents with control access can read files in DroidPod Inbox for 24 hours.</string>
+    <string name="share_inbox_confirm">Add to Inbox</string>
+    <string name="share_inbox_cancel">Cancel</string>
+    <string name="share_inbox_unsupported">No supported files (JPEG, PNG, WebP, PDF, TXT, CSV up to 8 MB) could be added.</string>
+    <string name="share_inbox_skipped">%1$d unsupported or oversized item(s) skipped.</string>
+    <string name="share_inbox_failed">Could not save shared file to DroidPod Inbox.</string>
+    <plurals name="share_inbox_added">
+        <item quantity="one">Added %1$d file to DroidPod Inbox</item>
+        <item quantity="other">Added %1$d files to DroidPod Inbox</item>
+    </plurals>
+
+    <!-- Connection diagnostics -->
+    <string name="diag_title">Connection diagnostics</string>
+    <string name="diag_copy">Copy diagnostics</string>
+    <string name="diag_check">Check Public Funnel</string>
+    <string name="diag_checking">Checking…</string>
+    <string name="diag_note">The check calls this phone’s own HTTPS service. It cannot confirm access from other networks or MCP sign-in. TLS counts include checks. Copy puts the report below on your clipboard. Nothing is sent automatically.</string>
+    <string name="diag_private">Public checks are off in Tailnet Only. Copy puts the report below on your clipboard. Nothing is sent automatically.</string>
+    <string name="diag_local">%1$s · Paused %2$s\nService running %3$s\ntsfunnel started %4$s\nRPC listening %5$s · Last RPC %6$s</string>
+    <string name="diag_control">Local control · %1$s · %2$s\nLast success %3$s</string>
+    <string name="diag_listener">Listener ready %1$s · Obtaining certificate %2$s</string>
+    <string name="diag_result">On this phone · %1$s\n%2$s · %3$s</string>
+    <string name="diag_sample">Last listener sample</string>
+    <string name="diag_cached">Saved sample · May be out of date</string>
+    <string name="diag_empty">No listener sample yet</string>
+    <string name="diag_stats">Last connection accepted %1$s\nTLS successes %2$d · Last %3$s\nTLS failures %4$d · Last %5$s\nOf those, timeouts %6$d\nLast HTTP excluding checks %7$s\nLast MCP request %8$s</string>
+    <string name="diag_history">Recent events · Newest first</string>
+    <string name="diag_app_exit">Last app exit · %1$s · %2$s</string>
+    <string name="diag_app">App started</string>
+    <string name="diag_from">Updated from</string>
+    <string name="diag_service_start">Service started</string>
+    <string name="diag_service_stop">Service stopped</string>
+    <string name="diag_bind">RPC listen failed</string>
+    <string name="diag_funnel_start">tsfunnel started · Public</string>
+    <string name="diag_tailnet_start">tsfunnel started · Tailnet</string>
+    <string name="diag_exit">tsfunnel exited</string>
+    <string name="diag_nonzero">tsfunnel exited with nonzero status</string>
+    <string name="diag_supervisor">tsfunnel launch or monitoring failed</string>
+    <string name="diag_listen">Listener opened</string>
+    <string name="diag_ready">Listener ready</string>
+    <string name="diag_listener_error">Listener failed</string>
+    <string name="diag_cert_error">Certificate error</string>
+    <string name="diag_ts_error">Tailscale startup failed</string>
+    <string name="diag_yes">Yes</string>
+    <string name="diag_no">No</string>
+    <string name="diag_unknown">Unknown</string>
+    <string name="diag_ok">Responded</string>
+    <string name="diag_timeout">Timed out</string>
+    <string name="diag_connect">Could not connect</string>
+    <string name="diag_refused">Local peer not verified or request refused</string>
+    <string name="diag_failed">No valid response</string>
+    <string name="diag_updated">App update</string>
+    <string name="diag_memory">Low memory</string>
+    <string name="diag_crash">Crash</string>
+    <string name="diag_anr">App not responding</string>
+    <string name="diag_success">HTTPS responded on this phone</string>
+    <string name="diag_dns">DNS lookup failed</string>
+    <string name="diag_tcp">TCP connection failed or address not public</string>
+    <string name="diag_tls">TLS handshake failed</string>
+    <string name="diag_http">Missing or unexpected HTTP response</string>
+    <string name="diag_no_control">Local control did not answer</string>
+    <string name="diag_unavailable">Check unavailable</string>
+    <string name="diag_online">Online</string>
+    <string name="diag_offline">Offline</string>
+    <string name="diag_stopped">Stopped</string>
+    <string name="diag_expired">Key expired</string>
+    <string name="diag_login">Sign-in required</string>
+    <string name="diag_milestones">Since start · TCP %1$s · TLS %2$s</string>
+    <string name="diag_control_lost">Local control failed</string>
+    <string name="diag_control_back">Local control responded</string>
+    <string name="diag_joined">Joined Tailscale</string>
+    <string name="diag_login_event">Tailscale sign-in required</string>
+    <string name="diag_watchdog">Tailscale requested restart</string>
+    <string name="diag_ts_offline">Tailscale offline</string>
+    <string name="diag_ts_online">Tailscale online</string>
+    <string name="diag_control_bound">Local control listening</string>
+    <string name="diag_control_bind_failed">Could not listen on local control port</string>
 </resources>

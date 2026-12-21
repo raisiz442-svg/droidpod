@@ -29,12 +29,22 @@ final class UpdateRulesTest {
                 "a 64-bit phone gets the 64-bit file");
         Check.eq("droidpod-v0.8.0-armeabi-v7a.apk", UpdateRules.apkName("0.8.0", new String[] {"armeabi-v7a", "armeabi"}),
                 "a 32-bit phone gets the 32-bit file");
-        Check.eq("", UpdateRules.apkName("0.8.0", new String[] {"x86_64"}), "no file for other processors");
+        String x64 = "droidpod-v0.8.0-x86_64.apk";
+        Check.eq(x64, UpdateRules.apkName("0.8.0", new String[] {"x86_64"}), "64-bit x86");
+        Check.eq(x64, UpdateRules.apkName("0.8.0", new String[] {"x86_64", "x86", "arm64-v8a", "armeabi-v7a"}),
+                "prefer native x86_64 over translated ARM");
+        Check.eq("droidpod-v0.8.0.apk", UpdateRules.apkName("0.8.0", new String[] {"arm64-v8a", "x86_64"}),
+                "keep Android's ABI order");
+        Check.eq("droidpod-v0.8.0-armeabi-v7a.apk", UpdateRules.apkName("0.8.0", new String[] {"x86", "armeabi-v7a"}),
+                "skip unsupported ABIs");
+        Check.eq("", UpdateRules.apkName("0.8.0", new String[] {"x86", "riscv64"}), "no file for other processors");
         Check.eq(UpdateRules.RELEASES + "/download/v0.8.0/SHA256SUMS.txt",
                 UpdateRules.downloadUrl("0.8.0", UpdateRules.SUMS_FILE), "where a release's files are");
 
         String a = repeat('a'), b = repeat('B');
         String sums = a + "  droidpod-v0.8.0.apk\n" + b + " *droidpod-v0.8.0-armeabi-v7a.apk\r\nshort  x.apk\n";
+        Check.eq("", UpdateRules.sumOf(sums, x64), "no ARM checksum for x86_64");
+        Check.eq(repeat('c'), UpdateRules.sumOf(sums + repeat('c') + "  " + x64, x64), "the x86_64 checksum");
         Check.eq(a, UpdateRules.sumOf(sums, "droidpod-v0.8.0.apk"), "the checksum of the file");
         Check.eq(repeat('b'), UpdateRules.sumOf(sums, "droidpod-v0.8.0-armeabi-v7a.apk"), "binary mode, upper case, CRLF");
         Check.eq("", UpdateRules.sumOf(sums, "x.apk"), "a line without a whole checksum does not count");

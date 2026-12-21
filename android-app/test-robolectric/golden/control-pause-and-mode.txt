@@ -1,27 +1,34 @@
 == pause and resume, the service not running
 > pause
+  state controlCheckedAt: 0 -> recorded
+  state controlOkAt: 0 -> recorded
+  state controlResult: null -> "ok"
   state clientCount: -1 -> 0
   state ownerSessionCount: -1 -> 0
+  pref input_pause_epoch: null -> 1
   pref paused: null -> true
   sent to tsfunnel: GET /control/status
-  sent to tsfunnel: POST /control/pause {"paused":true}
+  sent to tsfunnel: POST /control/pause {"paused":true,"pause_epoch":1}
 > resume
   pref paused: true -> false
   sent to tsfunnel: GET /control/status
-  sent to tsfunnel: POST /control/pause {"paused":false}
+  sent to tsfunnel: POST /control/pause {"paused":false,"pause_epoch":1}
 == pause and resume, the service running
 > pause
+  pref input_pause_epoch: 1 -> 2
   pref paused: false -> true
   status notification: "Paused. Remote access is off until you resume."
   sent to tsfunnel: GET /control/status
-  sent to tsfunnel: POST /control/pause {"paused":true}
+  sent to tsfunnel: POST /control/pause {"paused":true,"pause_epoch":2}
 > pause again
+  pref input_pause_epoch: 2 -> 3
   sent to tsfunnel: GET /control/status
+  sent to tsfunnel: POST /control/pause {"paused":true,"pause_epoch":3}
 > resume
   pref paused: true -> false
   status notification: "Starting…"
   sent to tsfunnel: GET /control/status
-  sent to tsfunnel: POST /control/pause {"paused":false}
+  sent to tsfunnel: POST /control/pause {"paused":false,"pause_epoch":3}
 == network mode, the service running
   state funnelReady: false -> true
 > set to "funnel" (now funnel)

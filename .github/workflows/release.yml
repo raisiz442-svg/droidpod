@@ -208,22 +208,26 @@ jobs:
           GOARCH: arm64
         run: go build -trimpath -ldflags="-s -w" -o libtsfunnel-arm64-v8a.so .
 
-      # android/arm requires CGO external linking via the Android NDK clang.
-      - name: Build libtsfunnel.so (android/arm, armeabi-v7a)
+      - name: Build libtsfunnel.so with the Android NDK (armeabi-v7a and x86_64)
         working-directory: tsfunnel
         run: |
           set -euo pipefail
           NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}}"
           for sdk_dir in "${ANDROID_HOME:-}" "/usr/local/lib/android/sdk"; do
             if [ -z "$NDK" ] && [ -n "$sdk_dir" ] && [ -d "$sdk_dir/ndk" ]; then
-              NDK="$(ls -1d "$sdk_dir"/ndk/* | sort -V | tail -n 1)"
+              NDK="$(printf '%s\n' "$sdk_dir"/ndk/* | sort -V | tail -n 1)"
             fi
           done
-          [ -n "$NDK" ] && [ -d "$NDK" ] || { echo "Android NDK not found on runner." >&2; exit 1; }
-          CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/armv7a-linux-androideabi28-clang"
+          [ -d "$NDK" ] || { echo "Android NDK not found on runner." >&2; exit 1; }
+          bin="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          CC="$bin/armv7a-linux-androideabi28-clang"
           [ -x "$CC" ] || { echo "NDK clang not found at $CC." >&2; exit 1; }
           CGO_ENABLED=1 GOOS=android GOARCH=arm GOARM=7 CC="$CC" \
             go build -trimpath -ldflags="-s -w" -o libtsfunnel-armeabi-v7a.so .
+          CC="$bin/x86_64-linux-android28-clang"
+          [ -x "$CC" ] || { echo "NDK clang not found at $CC." >&2; exit 1; }
+          CGO_ENABLED=1 GOOS=android GOARCH=amd64 CC="$CC" \
+            go build -trimpath -ldflags="-s -w" -o libtsfunnel-x86_64.so .
 
       - uses: actions/setup-java@v6
         with:
@@ -248,7 +252,7 @@ jobs:
           printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
           echo "KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
 
-      - name: Build APKs (arm64-v8a and armeabi-v7a)
+      - name: Build APKs (arm64-v8a, armeabi-v7a and x86_64)
         env:
           KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
@@ -260,9 +264,11 @@ jobs:
           if [ -n "${KEYSTORE_PATH:-}" ]; then
             apk_arm64="droidpod-${TAG}.apk"
             apk_arm32="droidpod-${TAG}-armeabi-v7a.apk"
+            apk_x86_64="droidpod-${TAG}-x86_64.apk"
           else
             apk_arm64="droidpod-${TAG}-debug.apk"
             apk_arm32="droidpod-${TAG}-armeabi-v7a-debug.apk"
+            apk_x86_64="droidpod-${TAG}-x86_64-debug.apk"
           fi
 
           cp tsfunnel/libtsfunnel-arm64-v8a.so tsfunnel/libtsfunnel.so
@@ -273,7 +279,12 @@ jobs:
           TARGET_ABI=armeabi-v7a ./android-app/build.sh
           cp android-app/build/droidpod.apk "dist/$apk_arm32"
 
-          rm -f tsfunnel/libtsfunnel.so tsfunnel/libtsfunnel-arm64-v8a.so tsfunnel/libtsfunnel-armeabi-v7a.so
+          cp tsfunnel/libtsfunnel-x86_64.so tsfunnel/libtsfunnel.so
+          TARGET_ABI=x86_64 ./android-app/build.sh
+          cp android-app/build/droidpod.apk "dist/$apk_x86_64"
+
+          rm -f tsfunnel/libtsfunnel.so tsfunnel/libtsfunnel-arm64-v8a.so \
+            tsfunnel/libtsfunnel-armeabi-v7a.so tsfunnel/libtsfunnel-x86_64.so
 
       - name: Remove the keystore
         if: always()
@@ -288,17 +299,20 @@ jobs:
           if [ -n "${KEYSTORE_PATH:-}" ]; then
             apk_arm64="droidpod-${TAG}.apk"
             apk_arm32="droidpod-${TAG}-armeabi-v7a.apk"
+            apk_x86_64="droidpod-${TAG}-x86_64.apk"
             note="Signed with the project's release key."
           else
             apk_arm64="droidpod-${TAG}-debug.apk"
             apk_arm32="droidpod-${TAG}-armeabi-v7a-debug.apk"
+            apk_x86_64="droidpod-${TAG}-x86_64-debug.apk"
             note="**Debug-signed build.** No release keystore is configured for this repository, so these APKs are signed with a throwaway key: they cannot be installed over a build signed with another key, and the next release will not install over them without uninstalling first."
           fi
 
           verify_apk() {
             local apk_path="$1" abi="$2"
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "$apk_path"
             "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging "$apk_path" \
-              | grep -Fq "native-code: '$abi'"
+              | grep -Fx "native-code: '$abi'"
             python3 -c '
           import sys, zipfile
           apk_path, abi = sys.argv[1], sys.argv[2]
@@ -314,13 +328,15 @@ jobs:
 
           verify_apk "dist/$apk_arm64" "arm64-v8a"
           verify_apk "dist/$apk_arm32" "armeabi-v7a"
+          verify_apk "dist/$apk_x86_64" "x86_64"
 
-          (cd dist && sha256sum "$apk_arm64" "$apk_arm32" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          (cd dist && sha256sum "$apk_arm64" "$apk_arm32" "$apk_x86_64" > SHA256SUMS.txt && cat SHA256SUMS.txt)
           {
             echo "$note"
             echo
             echo "- \`$apk_arm64\` — 64-bit ARM (\`arm64-v8a\`, default for most phones)"
             echo "- \`$apk_arm32\` — 32-bit ARM (\`armeabi-v7a\`, for older 32-bit Android phones)"
+            echo "- \`$apk_x86_64\` — 64-bit x86 (\`x86_64\`, for Android emulators and devices)"
             echo
             echo "Verify the download with \`sha256sum -c --ignore-missing SHA256SUMS.txt\`."
           } > dist/notes.md
@@ -367,8 +383,8 @@ jobs:
           set -euo pipefail
           shopt -s nullglob
           apks=(dist/*.apk)
-          if [ "${#apks[@]}" -ne 2 ]; then
-            echo "::error::Expected 2 APKs in dist/, found ${#apks[@]}"
+          if [ "${#apks[@]}" -ne 3 ]; then
+            echo "::error::Expected 3 APKs in dist/, found ${#apks[@]}"
             exit 1
           fi
           (cd dist && sha256sum -c SHA256SUMS.txt)

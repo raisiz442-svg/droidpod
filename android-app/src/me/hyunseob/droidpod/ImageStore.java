@@ -5,9 +5,13 @@ import android.os.SystemClock;
 import android.util.Base64;
 import android.util.Log;
 import java.security.SecureRandom;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.json.JSONObject;
 
@@ -165,12 +169,25 @@ class ImageStore {
      * file; a failed write leaves the handle usable for a retry.
      */
     JSONObject copyToGallery(Context ctx, String client, String fileId) throws BridgeException {
+        return copyTo(ctx, client, fileId, FileRules.DEST_GALLERY, null);
+    }
+
+    /**
+     * Copies a screenshot JPEG handle to {@code gallery} or {@code downloads}.
+     * The same {@code (destination, filename)} on the same handle returns the
+     * first success result again without writing a second file.
+     */
+    JSONObject copyTo(Context ctx, String client, String fileId, String destination,
+            String requestedFilename) throws BridgeException {
         Lookup look = find(client, fileId);
         if (look.entry == null) {
             Log.i(TAG, "phone_files copy: file_id " + mask(fileId) + " not usable (" + look.reason + ")");
             throw notFound();
         }
         Entry e = look.entry;
+        String effectiveName = (requestedFilename != null && !requestedFilename.isEmpty())
+                ? requestedFilename : GallerySave.fileName(e.capturedAt);
+        String copyKey = destination + "\0" + effectiveName;
         synchronized (e) {
             // It can expire or be evicted while this call waited for the handle's lock.
             String gone = null;
@@ -186,13 +203,36 @@ class ImageStore {
                 Log.i(TAG, "phone_files copy: file_id " + mask(fileId) + " not usable (" + gone + ")");
                 throw notFound();
             }
-            JSONObject cached = e.copies.get("gallery");
+            JSONObject cached = e.copies.get(copyKey);
             if (cached != null) return copyOf(cached);
-            GallerySave.Saved saved = GallerySave.save(ctx, e.jpeg, e.capturedAt);
-            JSONObject result = saved.toJson("gallery");
-            e.copies.put("gallery", result);
+            GallerySave.Saved saved = GallerySave.save(
+                    ctx, destination, e.jpeg, effectiveName, FileRules.MIME_JPEG, e.capturedAt);
+            JSONObject result = saved.toJson(destination);
+            e.copies.put(copyKey, result);
             return copyOf(result);
         }
+    }
+
+    /** Active non-expired screenshot handles for {@code client}, newest first. */
+    List<Entry> list(String client, String query, int limit) {
+        String c = client == null ? "" : client;
+        String q = query == null ? "" : query.trim().toLowerCase(Locale.US);
+        List<Entry> matched = new ArrayList<>();
+        synchronized (lock) {
+            long now = SystemClock.elapsedRealtime();
+            purgeExpiredLocked(now);
+            for (Entry e : entries.values()) {
+                if (!e.client.equals(c)) continue;
+                String name = GallerySave.fileName(e.capturedAt);
+                if (!q.isEmpty() && !name.toLowerCase(Locale.US).contains(q)) continue;
+                matched.add(e);
+            }
+        }
+        Collections.reverse(matched);
+        if (limit > 0 && matched.size() > limit) {
+            return matched.subList(0, limit);
+        }
+        return matched;
     }
 
     private static JSONObject copyOf(JSONObject o) {

@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
+	"math"
 	"strings"
 	"time"
 )
@@ -23,7 +25,7 @@ func init() {
 	errorHints["approval_denied"] = "The user declined this request. Do not retry it unless the user asks."
 	errorHints["script_not_found"] = "Use phone_scripts with action \"list\" to see the saved scripts."
 	errorHints["script_timeout"] = "The script hit its time limit. Inputs it sent may have landed: check the screen before running it again."
-	errorHints["script_action_limit"] = "The script sent as many inputs as it may. Split the work into several runs."
+	errorHints["script_interrupted"] = "The script was interrupted. Check the phone before resuming and wait for the owner to ask."
 	errorHints["script_syntax_error"] = "Nothing ran. Fix the JavaScript syntax error and retry (ES5.1+, no async; see droidpod://script-api)."
 	errorHints["script_error"] = "The script threw an error. Check error, logs and failed_call (see droidpod://script-api)."
 	errorHints["revoked"] = "The user revoked this connection's access on the phone. Stop; do not retry."
@@ -69,26 +71,41 @@ func optString(args map[string]any, key string) string {
 	return strings.TrimSpace(s)
 }
 
-// scriptTimeout reads timeout_ms.
-func scriptTimeout(args map[string]any) time.Duration {
-	switch v := args["timeout_ms"].(type) {
-	case float64:
-		return time.Duration(v) * time.Millisecond
-	case int:
-		return time.Duration(v) * time.Millisecond
-	case int64:
-		return time.Duration(v) * time.Millisecond
+const maxScriptTimeoutMS = math.MaxInt64 / int64(time.Millisecond)
+
+// Zero means the caller omitted the deadline. Validate before converting
+// milliseconds so a large number cannot wrap into an unlimited run.
+func scriptTimeout(args map[string]any) (time.Duration, string) {
+	if _, present := args["timeout_ms"]; !present {
+		return 0, ""
 	}
-	return 0
+	ms, ok := wholeNumber(args["timeout_ms"])
+	if !ok || ms < 1 || ms > float64(maxScriptTimeoutMS) {
+		return 0, "timeout_ms must be a positive whole number of milliseconds within the duration range."
+	}
+	return time.Duration(ms) * time.Millisecond, ""
 }
 
 func scriptArgs(args map[string]any) (map[string]any, bool) {
 	raw, has := args["args"]
-	if !has || raw == nil {
+	if !has {
 		return map[string]any{}, true
 	}
 	m, ok := raw.(map[string]any)
-	return m, ok
+	if !ok || m == nil {
+		return nil, false
+	}
+	// Keep the same JSON number semantics for the JS global and approval
+	// digest as before decodeMCP began preserving option number literals.
+	data, err := json.Marshal(m)
+	if err != nil {
+		return nil, false
+	}
+	var argsObject map[string]any
+	if json.Unmarshal(data, &argsObject) != nil {
+		return nil, false
+	}
+	return argsObject, true
 }
 
 // handleScriptTool answers phone_script, phone_run_script and phone_scripts.
@@ -217,7 +234,8 @@ func (a *App) toolScript(ctx context.Context, id any, args map[string]any, calle
 	}
 	// The one-time approval is used only once the screen is ours: a busy
 	// answer leaves it for the retry.
-	return a.execScript(ctx, id, "", code, sargs, scriptTimeout(args), caller, hasCaller, control, func() map[string]any {
+	timeout, _ := scriptTimeout(args) // validated before dispatch
+	return a.execScript(ctx, id, "", code, sargs, timeout, caller, hasCaller, control, func() map[string]any {
 		if needApproval && !a.consumeApproval(approvalID, req) {
 			return blocked()
 		}
@@ -260,7 +278,8 @@ func (a *App) toolRunScript(ctx context.Context, id any, args map[string]any, ca
 	if code != "" && !(hasCaller && a.approvalUsable(approvalID, req)) {
 		return a.blockedScript(id, code, msg, required, req, approvalID)
 	}
-	return a.execScript(ctx, id, name, saved.Code, sargs, scriptTimeout(args), caller, hasCaller, control, func() map[string]any {
+	timeout, _ := scriptTimeout(args) // validated before dispatch
+	return a.execScript(ctx, id, name, saved.Code, sargs, timeout, caller, hasCaller, control, func() map[string]any {
 		// Only once the screen is ours: a busy answer neither uses the
 		// one-time approval nor counts as a run.
 		if code != "" && !a.consumeApproval(approvalID, req) {
@@ -276,7 +295,7 @@ func (a *App) toolRunScript(ctx context.Context, id any, args map[string]any, ca
 // the lease is held and may still refuse (it is where a one-time approval is
 // used). Revoke All, or Revoke on the caller, stops the run where it stands.
 func (a *App) execScript(ctx context.Context, id any, name, code string, sargs map[string]any, timeout time.Duration, caller rpcCaller, hasCaller, control bool, admit func() map[string]any) map[string]any {
-	ctx, untrack := a.trackRun(ctx, caller.ClientID)
+	ctx, untrack := a.trackScript(ctx, caller.ClientID)
 	defer untrack()
 	if a.callerRevoked(caller) {
 		return scriptToolResult(id, map[string]any{"outcome": outcomeNotSent, "error_code": "revoked", "error": errAccessRevoked.Error()})

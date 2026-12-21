@@ -17,6 +17,7 @@ import android.content.pm.Signature;
 import android.content.pm.SigningInfo;
 import java.io.File;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 import java.security.cert.CertificateFactory;
@@ -191,13 +192,32 @@ public class UpdaterTest {
     }
 
     @Test
+    public void x86_64UsesOnlyItsOwnReleaseFile() throws Exception {
+        ReflectionHelpers.setStaticField(android.os.Build.class, "SUPPORTED_ABIS",
+                new String[] {"x86_64", "x86", "arm64-v8a"});
+        assertEquals("only ARM is listed", UpdateRules.NO_APK, updateFails());
+        String name = "droidpod-v" + NEW + "-x86_64.apk";
+        String url = UpdateRules.downloadUrl(NEW, name);
+        github.files.put(UpdateRules.downloadUrl(NEW, UpdateRules.SUMS_FILE),
+                (FakeReleases.sha256(APK) + "  " + name + "\n").getBytes(StandardCharsets.UTF_8));
+        github.files.put(url, new byte[APK.length + 1]);
+        assertEquals(UpdateRules.VERIFY_FAILED, updateFails());
+        github.files.put(url, APK);
+        check();
+        Updater.start(ctx);
+        TestApp.settle();
+        assertHandedOver();
+        assertFalse(github.asked.contains(UpdateRules.downloadUrl(NEW, "droidpod-v" + NEW + ".apk")));
+    }
+
+    @Test
     public void aReleaseWithoutAFileForThisPhoneIsLeftAlone() throws Exception {
         github.files.remove(UpdateRules.downloadUrl(NEW, "droidpod-v" + NEW + ".apk"));
         assertEquals(UpdateRules.NO_APK, updateFails());
         github.files.put(UpdateRules.downloadUrl(NEW, UpdateRules.SUMS_FILE), "x  y.apk\n".getBytes());
         assertEquals(UpdateRules.NO_APK, updateFails());
         github.publish(NEW, APK);
-        ReflectionHelpers.setStaticField(android.os.Build.class, "SUPPORTED_ABIS", new String[] {"x86_64"});
+        ReflectionHelpers.setStaticField(android.os.Build.class, "SUPPORTED_ABIS", new String[] {"x86"});
         assertEquals(UpdateRules.NO_APK, updateFails());
     }
 

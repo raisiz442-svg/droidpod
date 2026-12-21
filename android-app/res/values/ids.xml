@@ -3,4 +3,5 @@
     <!-- Views that show the activity log. PhoneAccessibilityService leaves them,
          and everything in them, out of what remote clients can read. -->
     <item name="activity_log" type="id" />
+    <item name="connection_diagnostics" type="id" />
 </resources>

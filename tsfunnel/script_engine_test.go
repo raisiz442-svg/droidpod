@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -72,6 +73,9 @@ var (
 
 func runTestScript(t *testing.T, app *App, caller rpcCaller, code string, args map[string]any) map[string]any {
 	t.Helper()
+	if args == nil {
+		args = map[string]any{}
+	}
 	text, _ := callTool(t, app, withCaller(context.Background(), caller), "phone_script",
 		map[string]any{"code": code, "args": args, "timeout_ms": 5000})
 	return decode(t, text)
@@ -234,14 +238,117 @@ func TestScriptStopsWhenPaused(t *testing.T) {
 	}
 }
 
-func TestScriptCapsInputs(t *testing.T) {
+func TestScriptWithoutDeadlineAllowsLongInputSequence(t *testing.T) {
 	app, b := newScriptApp(t, nil)
-	out := runTestScript(t, app, fullCaller, `for (;;) { try { click("a"); } catch (e) {} }`, nil)
-	if out["error_code"] != "script_action_limit" || out["mutating_calls"] != float64(defaultScriptMutating) {
+	text, failed := callTool(t, app, withCaller(context.Background(), fullCaller), "phone_script",
+		map[string]any{"code": "for (var i=0; i<125; i++) click('a');"})
+	out := decode(t, text)
+	if failed || out["mutating_calls"] != float64(125) || b.count("click") != 125 {
 		t.Fatalf("script = %v", out)
 	}
-	if n := b.count("click"); n != defaultScriptMutating {
-		t.Errorf("%d clicks reached the phone, want %d", n, defaultScriptMutating)
+}
+
+// Virtual time exercises both former cutoffs without slowing the suite.
+func TestScriptRunsPastOneMinute(t *testing.T) {
+	app, _ := newScriptApp(t, nil)
+	for _, timeout := range []time.Duration{0, 90 * time.Second} {
+		synctest.Test(t, func(t *testing.T) {
+			out := app.runScript(context.Background(), scriptOptions{
+				Code:    "for (var i=0; i<13; i++) sleep(5000); return true;",
+				Timeout: timeout,
+			})
+			if out["ok"] != true || out["result"] != true || out["duration_ms"] != int64(65000) {
+				t.Fatalf("timeout %v: %v", timeout, out)
+			}
+		})
+	}
+}
+
+func TestScriptOptionalDeadline(t *testing.T) {
+	if d, msg := scriptTimeout(nil); d != 0 || msg != "" {
+		t.Fatalf("omitted timeout: %v %s", d, msg)
+	}
+	if d, msg := scriptTimeout(map[string]any{"timeout_ms": nil}); d != 0 || msg == "" {
+		t.Fatalf("null timeout: %v %s", d, msg)
+	}
+	if d, msg := scriptTimeout(map[string]any{"timeout_ms": 900000}); d != 15*time.Minute || msg != "" {
+		t.Fatalf("explicit timeout: %v %s", d, msg)
+	}
+	app, _ := newScriptApp(t, nil)
+	for _, tool := range []string{"phone_script", "phone_run_script"} {
+		for _, bad := range []any{nil, -1, 0, 1.5, 1e15, "5000"} {
+			args := map[string]any{"timeout_ms": bad}
+			if tool == "phone_script" {
+				args["code"] = "return 1;"
+			} else {
+				args["name"] = "job"
+			}
+			text, failed := callTool(t, app, withCaller(context.Background(), fullCaller), tool, args)
+			if !failed || !strings.Contains(text, "timeout_ms") {
+				t.Errorf("%s accepted %v: %s", tool, bad, text)
+			}
+		}
+	}
+}
+
+// No watcher is running here. A fast return must still honor expiration.
+func TestScriptFinishChecksDeadlineSynchronously(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Millisecond)
+	defer cancel()
+	<-ctx.Done()
+	s := &scriptRun{ctx: ctx, cancel: cancel, parent: context.Background(), start: time.Now(), opts: scriptOptions{Timeout: time.Millisecond}}
+	if out := s.finish(nil, nil); out["error_code"] != "script_timeout" || out["ok"] != false {
+		t.Fatal(out)
+	}
+}
+
+func TestOwnerStopsOnlyRunningScripts(t *testing.T) {
+	started := make(chan struct{}, 2)
+	app, _ := newScriptApp(t, func(req bridgeRequest) any {
+		if req.Action == "status" {
+			started <- struct{}{}
+		}
+		return nil
+	})
+	other, release := app.trackRun(context.Background(), fullCaller.ClientID)
+	defer release()
+	ctl := newControlServer(t, app)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan string, 2)
+	for range 2 {
+		go func() {
+			text, _ := callTool(t, app, withCaller(ctx, fullCaller), "phone_script",
+				map[string]any{"code": "status(); while (true) {}"})
+			done <- text
+		}()
+		select {
+		case <-started:
+		case <-time.After(3 * time.Second):
+			t.Fatal("script did not start")
+		}
+	}
+	if status, _ := control(t, ctl, "secret", "GET", "/control/script-stop", ""); status != 405 {
+		t.Fatalf("GET returned %d", status)
+	}
+	if status, out := control(t, ctl, "secret", "POST", "/control/script-stop", "{}"); status != 200 || out["stopped"] != float64(2) {
+		t.Fatalf("stop: %d %v", status, out)
+	}
+	for range 2 {
+		select {
+		case text := <-done:
+			if out := decode(t, text); out["error_code"] != "script_interrupted" {
+				t.Fatal(out)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatal("script kept running")
+		}
+	}
+	if other.Err() != nil {
+		t.Fatal("unrelated request cancelled")
+	}
+	if out := runTestScript(t, app, fullCaller, "return 1;", nil); out["ok"] != true {
+		t.Fatal(out)
 	}
 }
 
@@ -343,6 +450,13 @@ func TestScriptBudgetFitsTheScriptTimeout(t *testing.T) {
 			t.Errorf("step budget %d ms exceeds the 4s script", b)
 		}
 	}
+	// Omitting the script deadline preserves both Android RPC budgets.
+	budgets = nil
+	text, _ = callTool(t, app, withCaller(context.Background(), fullCaller), "phone_script",
+		map[string]any{"code": "status(); readList();"})
+	if len(budgets) != 2 || budgets[0] != phoneBudgetMs || budgets[1] != longPhoneBudgetMs {
+		t.Fatalf("unlimited script budgets = %v, result = %s", budgets, text)
+	}
 	// A plain read_list call gets the long budget.
 	budgets = nil
 	callTool(t, app, withCaller(context.Background(), fullCaller), "phone_read_list", map[string]any{})
@@ -368,8 +482,7 @@ func compactScreen(tree string) map[string]any {
 		"ime_visible": false, "truncated": false, "node_count": 1, "tree": tree}
 }
 
-// An input the phone refused (not_sent) reached nothing: it does not use up
-// the input cap, but a loop of refused inputs still ends.
+// Refused inputs count as calls, but not as delivered inputs.
 func TestScriptNotSentInputsDoNotCountAsInputs(t *testing.T) {
 	app, b := newScriptApp(t, func(req bridgeRequest) any {
 		if req.Action == "click" {
@@ -397,12 +510,12 @@ func TestScriptNotSentInputsDoNotCountAsInputs(t *testing.T) {
 	b.mu.Lock()
 	b.actions = nil
 	b.mu.Unlock()
-	out = runTestScript(t, app, fullCaller, `for (;;) { try { click("busy"); } catch (e) {} }`, nil)
-	if out["error_code"] != "script_action_limit" || out["mutating_calls"] != float64(0) {
+	out = runTestScript(t, app, fullCaller, `for (var i=0; i<125; i++) { try { click("busy"); } catch (e) {} }`, nil)
+	if out["ok"] != true || out["mutating_calls"] != float64(0) {
 		t.Fatalf("loop of refused inputs = %v", out)
 	}
-	if n := b.count("click"); n != maxScriptInputAttempts {
-		t.Errorf("%d refused clicks reached the phone, want %d", n, maxScriptInputAttempts)
+	if n := b.count("click"); n != 125 {
+		t.Errorf("%d refused clicks reached the phone, want %d", n, 125)
 	}
 }
 
@@ -826,5 +939,266 @@ func TestScriptCompoundGesturesAndKey(t *testing.T) {
 	}
 	if seen[4].Action != "key" || seen[4].Params["key"] != "backspace" || seen[4].Params["repeat"] != float64(4) {
 		t.Fatalf("key: %v", seen[4])
+	}
+}
+
+func TestScriptNodeStateSchemaSizeAndCompatibility(t *testing.T) {
+	makeReadNodes := func(count int, rich bool) []any {
+		nodes := make([]any, 0, count)
+		for i := 0; i < count; i++ {
+			n := map[string]any{
+				"node_id":   1001 + i,
+				"class":     "LinearLayout",
+				"text":      fmt.Sprintf("Item %d | Detail %d", i, i),
+				"res_id":    "row",
+				"clickable": true,
+				"enabled":   i%2 == 0,
+				"bounds":    []any{0, i * 10, 1080, (i + 1) * 10},
+			}
+			if rich {
+				n["desc"] = fmt.Sprintf("Description for item %d", i)
+				n["hint"] = "Hint"
+				n["checked"] = i%3 == 0
+				n["selected"] = false
+				n["long_clickable"] = true
+			}
+			nodes = append(nodes, n)
+		}
+		return nodes
+	}
+	makeFindMatches := func(count int) []any {
+		matches := make([]any, 0, count)
+		for i := 0; i < count; i++ {
+			m := map[string]any{
+				"node_id":   2001 + i,
+				"text":      fmt.Sprintf("Option %d", i),
+				"desc":      "",
+				"hint":      "",
+				"res_id":    "checkbox",
+				"class":     "CheckBox",
+				"bounds":    []any{0, i * 10, 1080, (i + 1) * 10},
+				"clickable": true,
+				"editable":  false,
+				"enabled":   true,
+			}
+			if i%2 == 0 {
+				m["checked"] = i%4 == 0
+			}
+			matches = append(matches, m)
+		}
+		return matches
+	}
+
+	var mode string
+	app, _ := newScriptApp(t, func(req bridgeRequest) any {
+		switch req.Action {
+		case "get_tree":
+			switch mode {
+			case "read120rich":
+				return map[string]any{"screen": map[string]any{
+					"format": "json", "package": "com.example", "node_count": 120, "truncated": false,
+					"nodes": makeReadNodes(120, true),
+				}}
+			case "read300typical":
+				return map[string]any{"screen": map[string]any{
+					"format": "json", "package": "com.example", "node_count": 300, "truncated": false,
+					"nodes": makeReadNodes(300, false),
+				}}
+			case "read300rich":
+				return map[string]any{"screen": map[string]any{
+					"format": "json", "package": "com.example", "node_count": 300, "truncated": false,
+					"nodes": makeReadNodes(300, true),
+				}}
+			default:
+				return map[string]any{"screen": map[string]any{
+					"format": "json", "package": "com.example", "node_count": 2, "truncated": false,
+					"nodes": makeReadNodes(2, false),
+				}}
+			}
+		case "find":
+			if mode == "find200" {
+				return map[string]any{"package": "com.example", "count": 200, "matches": makeFindMatches(200)}
+			}
+			return map[string]any{"package": "com.example", "count": 4, "matches": makeFindMatches(4)}
+		}
+		return map[string]any{"outcome": outcomeSent}
+	})
+
+	// 1. Existing and new script patterns for read().nodes[].enabled and find().matches[].checked.
+	mode = "compat"
+	out := runTestScript(t, app, fullCaller, `
+		var sc = read();
+		var n0 = sc.nodes[0], n1 = sc.nodes[1];
+		var f = find({res_id: "checkbox"});
+		return {
+			truthy0: !!n0.enabled,
+			strictTrue0: n0.enabled === true,
+			legacyNotFalse0: n0.enabled !== false,
+			strictFalse1: n1.enabled === false,
+			legacyNotFalse1: n1.enabled !== false,
+			cb0Checked: f.matches[0].checked,
+			cb1HasChecked: ("checked" in f.matches[1]),
+			cb2Checked: f.matches[2].checked
+		};
+	`, nil)
+	if out["ok"] != true {
+		t.Fatalf("compat script failed: %v", out)
+	}
+	res := out["result"].(map[string]any)
+	if res["truthy0"] != true || res["strictTrue0"] != true || res["legacyNotFalse0"] != true ||
+		res["strictFalse1"] != true || res["legacyNotFalse1"] != false ||
+		res["cb0Checked"] != true || res["cb1HasChecked"] != false || res["cb2Checked"] != false {
+		t.Fatalf("compat result = %v", res)
+	}
+
+	// 2. Default max_nodes (120) rich JSON tree exports cleanly without truncation.
+	mode = "read120rich"
+	out = runTestScript(t, app, fullCaller, `return read();`, nil)
+	if out["ok"] != true || out["result_truncated"] != nil {
+		t.Fatalf("read(120 rich) unexpectedly truncated or failed: ok=%v truncated=%v", out["ok"], out["result_truncated"])
+	}
+	if sc := out["result"].(map[string]any); len(sc["nodes"].([]any)) != 120 {
+		t.Fatalf("read(120 rich) nodes len = %d", len(sc["nodes"].([]any)))
+	}
+
+	// 3. Max typical 300-node tree exports cleanly without truncation.
+	mode = "read300typical"
+	out = runTestScript(t, app, fullCaller, `return read({max_nodes: 300});`, nil)
+	if out["ok"] != true || out["result_truncated"] != nil {
+		t.Fatalf("read(300 typical) unexpectedly truncated or failed: ok=%v truncated=%v", out["ok"], out["result_truncated"])
+	}
+
+	// 4. Max find() (200 checkable matches with checked field) exports cleanly without truncation.
+	mode = "find200"
+	out = runTestScript(t, app, fullCaller, `return find({res_id: "checkbox"}, {max: 200});`, nil)
+	if out["ok"] != true || out["result_truncated"] != nil {
+		t.Fatalf("find(200) unexpectedly truncated or failed: ok=%v truncated=%v", out["ok"], out["result_truncated"])
+	}
+	if fr := out["result"].(map[string]any); len(fr["matches"].([]any)) != 200 {
+		t.Fatalf("find(200) matches len = %d", len(fr["matches"].([]any)))
+	}
+
+	// 5. Dense 300-node rich tree (many optional keys per node) safely trips exporter entry bound
+	// and sets result_truncated instead of producing corrupt output.
+	mode = "read300rich"
+	out = runTestScript(t, app, fullCaller, `return read({max_nodes: 300});`, nil)
+	if out["ok"] != true || out["result_truncated"] != true || out["result"] != nil {
+		t.Fatalf("read(300 rich) expected clean result_truncated, got ok=%v truncated=%v result=%v",
+			out["ok"], out["result_truncated"], out["result"] != nil)
+	}
+}
+
+func TestScriptSelectorFiltersAndClickTargetAlias(t *testing.T) {
+	var seen []bridgeRequest
+	app, _ := newScriptApp(t, func(req bridgeRequest) any {
+		seen = append(seen, req)
+		switch req.Action {
+		case "find":
+			return map[string]any{"package": "com.example", "count": 1, "matches": []any{
+				map[string]any{"node_id": 1001, "text": "Weather", "desc": "", "clickable": true, "editable": false, "enabled": true},
+			}}
+		case "wait":
+			return map[string]any{"matched": true, "waited_ms": 5}
+		default:
+			return map[string]any{"outcome": outcomeSent}
+		}
+	})
+
+	out := runTestScript(t, app, fullCaller, `
+		find("Weather", {editable: false, clickable: true});
+		var lbl = readField({text: "Weather", editable: false, clickable: true});
+		wait("Install", {clickable: true, timeout_ms: 100});
+		wait({res_id: "search", editable: false}, {timeout_ms: 100});
+		click({target: {text: "Weather", editable: false, clickable: true}}, {return_tree: false});
+		click({target: "Submit", long_click: true});
+		click("Weather", {editable: false, clickable: true, return_tree: false});
+		return lbl;
+	`, nil)
+	if out["ok"] != true || out["result"] != "Weather" {
+		t.Fatalf("script failed: %v", out)
+	}
+	if len(seen) != 7 {
+		t.Fatalf("got %d bridge calls, want 7: %v", len(seen), seen)
+	}
+	if seen[0].Action != "find" || seen[0].Params["editable"] != false || seen[0].Params["clickable"] != true {
+		t.Errorf("find params = %v", seen[0].Params)
+	}
+	if seen[2].Action != "wait" || seen[2].Params["clickable"] != true {
+		t.Errorf("wait(clickable) params = %v", seen[2].Params)
+	}
+	if seen[3].Action != "wait" || seen[3].Params["editable"] != false {
+		t.Errorf("wait(editable:false) params = %v", seen[3].Params)
+	}
+	if seen[4].Action != "click" || seen[4].Params["target"].(map[string]any)["editable"] != false || seen[4].Params["return_tree"] != false {
+		t.Errorf("click({target}) params = %v", seen[4].Params)
+	}
+	if seen[5].Action != "click" || seen[5].Params["target"] != "Submit" || seen[5].Params["long_click"] != true {
+		t.Errorf("click({target:str}) params = %v", seen[5].Params)
+	}
+	if seen[6].Action != "click" || seen[6].Params["text"] != "Weather" || seen[6].Params["editable"] != false || seen[6].Params["clickable"] != true {
+		t.Errorf("click(text, filters) params = %v", seen[6].Params)
+	}
+
+	// Conflicting / invalid script calls are rejected before touching the bridge.
+	beforeBad := len(seen)
+	badOut := runTestScript(t, app, fullCaller, `
+		var errs = {};
+		function cap(k, fn) { try { fn(); errs[k] = "ok"; } catch (e) { errs[k] = e.code + ":" + e.message; } }
+		cap("click_text_and_target", function() { click("OK", {target: {text: "OK"}}); });
+		cap("click_node_and_target", function() { click(1001, {target: {text: "OK"}}); });
+		cap("click_target_and_within", function() { click({target: {text: "OK"}}, {within: "#list"}); });
+		cap("click_target_and_clickable", function() { click({target: {text: "OK"}}, {clickable: true}); });
+		cap("click_target_undef", function() { click({target: undefined}); });
+		cap("click_target_null", function() { click({target: null}); });
+		cap("click_editable_null", function() { click({text: "OK", editable: null}); });
+		cap("click_editable_undef_top", function() { click({text: "Weather", editable: undefined}); });
+		cap("click_clickable_undef_opt2", function() { click("Install", {clickable: undefined}); });
+		cap("click_target_editable_undef", function() { click({target: {text: "Weather", editable: undefined}}); });
+		cap("find_within_clickable_undef", function() { find({text: "Weather", within: {res_id: "list", clickable: undefined}}); });
+		cap("wait_editable_undef_opt2", function() { wait("Install", {editable: undefined}); });
+		cap("type_target_editable_false", function() { type("hi", {target: {text: "Search", editable: false}}); });
+		cap("find_clickable_str", function() { find({text: "OK", clickable: "yes"}); });
+		cap("wait_editable_null", function() { wait("OK", {editable: null}); });
+		return errs;
+	`, nil)
+	if badOut["ok"] != true {
+		t.Fatalf("bad script failed: %v", badOut)
+	}
+	for k, v := range badOut["result"].(map[string]any) {
+		s, _ := v.(string)
+		if !strings.HasPrefix(s, "invalid_args:") {
+			t.Errorf("%s = %q, want invalid_args", k, s)
+		}
+	}
+	if len(seen) != beforeBad {
+		t.Fatalf("%d invalid script calls reached bridge", len(seen)-beforeBad)
+	}
+}
+
+func TestScriptCannotOutliveBriefPause(t *testing.T) {
+	for _, coalesced := range []bool{false, true} {
+		var app *App
+		app, b := newScriptApp(t, func(req bridgeRequest) any {
+			if req.ScriptEpoch == nil || *req.ScriptEpoch != app.pauseEpoch.Load() {
+				t.Errorf("missing or stale epoch on %s", req.Action)
+			}
+			if req.Action == "status" {
+				if coalesced {
+					epoch := int64(1)
+					app.syncPause(false, &epoch)
+				} else {
+					app.setPaused(true)
+					app.setPaused(false)
+				}
+			}
+			return nil
+		})
+		out := runTestScript(t, app, fullCaller, `status(); click("OK");`, nil)
+		if out["error_code"] != "paused" || b.count("click") != 0 {
+			t.Fatalf("coalesced=%v: %v, clicks=%d", coalesced, out, b.count("click"))
+		}
+		if out := runTestScript(t, app, fullCaller, `click("OK");`, nil); out["ok"] != true {
+			t.Fatal(out)
+		}
 	}
 }

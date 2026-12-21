@@ -490,6 +490,9 @@ public class SettleLatencyTest {
         String[][] refused = {
             {"\"wait_package\":\"  \"", "invalid_args"},
             {"\"timeout_ms\":500", "invalid_args"},
+            {"\"wait_package\":\"" + CHAT + "\",\"timeout_ms\":null", "invalid_args"},
+            {"\"wait_package\":\"" + CHAT + "\",\"timeout_ms\":10001", "invalid_args"},
+            {"\"return_tree\":\"false\"", "invalid_args"},
             {"\"wait_package\":\"" + CHAT + "\",\"timeout_ms\":\"soon\"", "invalid_args"},
             {"\"wait_package\":\"com.example.missing\"", "app_not_found"},
             // Installed, but nothing phone_list_apps would show: the answer must not tell them apart.

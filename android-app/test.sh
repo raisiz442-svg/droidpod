@@ -32,11 +32,13 @@ mkdir -p "$OUT"
 javac -encoding UTF-8 -Xlint:-options -d "$OUT" \
   "$PKG/Alerts.java" \
   "$PKG/BridgeState.java" \
+  "$PKG/FileRules.java" \
   "$PKG/GuardText.java" \
   "$PKG/KakaoReminderCore.java" \
   "$PKG/ListMerge.java" \
   "$PKG/LocalLink.java" \
   "$PKG/MainUi.java" \
+  "$PKG/VolumePause.java" \
   "$PKG/OperationLog.java" \
   "$PKG/SafeUrls.java" \
   "$PKG/Selector.java" \

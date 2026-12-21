@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"maps"
 	"net"
@@ -19,6 +20,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -104,7 +106,8 @@ type App struct {
 
 	// paused is the kill switch set from the Android app: while it is on,
 	// /mcp, new authorizations and token requests are all refused.
-	paused atomic.Bool
+	paused     atomic.Bool
+	pauseEpoch atomic.Int64
 
 	webhooks *webhookSender
 	lease    *screenLease
@@ -129,11 +132,14 @@ type App struct {
 	authGen atomic.Uint64
 	// runs are the in-flight MCP requests and scripts, by client, so Revoke
 	// All and Revoke stop them where they stand.
-	runsMu   sync.Mutex
-	runs     map[uint64]activeRun
-	runSeq   uint64
-	net      *networkManager
-	watchdog atomic.Pointer[tsWatchdog]
+	runsMu         sync.Mutex
+	runs           map[uint64]activeRun
+	runSeq         uint64
+	net            *networkManager
+	watchdog       atomic.Pointer[tsWatchdog]
+	transport      atomic.Pointer[transportStats]
+	funnelMode     bool
+	checkingFunnel atomic.Bool
 }
 
 func randomB64(n int) string {
@@ -279,7 +285,7 @@ var nullRequest *http.Request = nil
 
 func setCORS(w http.ResponseWriter) {
 	w.Header().Set("Access-Control-Allow-Origin", "*")
-	w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id")
+	w.Header().Set("Access-Control-Allow-Headers", "Authorization, Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id, X-Filename, X-Sha256")
 	w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 }
 
@@ -366,6 +372,13 @@ func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if a.handleMCP(w, r) {
 			return
 		}
+	case "/files":
+		a.handleFileUpload(w, r)
+		return
+	}
+	if strings.HasPrefix(r.URL.Path, "/files/") {
+		a.handleFileDownload(w, r)
+		return
 	}
 	if strings.HasPrefix(r.URL.Path, "/approve/") {
 		a.handleApprove(w, r)
@@ -391,7 +404,20 @@ func classifyStartError(err error) string {
 	return "start_failed"
 }
 
+// Android can replace the app without calling Service.onDestroy. A quiet
+// child could otherwise keep the control port and the same tsnet identity
+// until its next log write. Only the app keeps stdin open as a lifetime pipe.
+func watchSupervisor() {
+	if os.Getenv("DROIDPOD_SUPERVISED") == "1" {
+		go func() {
+			_, _ = io.Copy(io.Discard, os.Stdin)
+			os.Exit(0)
+		}()
+	}
+}
+
 func main() {
+	watchSupervisor()
 	setupAndroidNetworkEnv()
 
 	hostname := os.Getenv("TS_HOSTNAME")
@@ -420,8 +446,11 @@ func main() {
 	emit("MODE=%s", mode)
 
 	app := newApp(stateDir, localRPC, localSecret)
+	app.funnelMode = mode == modeFunnel
 	// The app passes the persisted kill-switch state, so a restart of this
 	// process never silently resumes a paused server.
+	epoch, _ := strconv.ParseInt(os.Getenv("DROIDPOD_PAUSE_EPOCH"), 10, 64)
+	app.pauseEpoch.Store(epoch)
 	app.setPaused(os.Getenv("DROIDPOD_PAUSED") == "1")
 
 	// Started before the tailnet login, which can block for hours: the app
@@ -485,6 +514,8 @@ func main() {
 
 	serveErr := make(chan error, 2)
 	public := limitListener(ln, maxPublicConns)
+	// Publish only once the listener and publicBase are both set.
+	app.transport.Store(&public.stats)
 	go func() { serveErr <- newPublicServer(app).Serve(public) }()
 
 	// Monitor runtime Tailscale health: detect key expiry / NeedsLogin,
@@ -492,6 +523,7 @@ func main() {
 	// still fails so BridgeService brings up a clean session.
 	watchdogCtx, watchdogCancel := context.WithCancel(context.Background())
 	defer watchdogCancel()
+	go public.stats.report(watchdogCtx)
 	wd := newTSWatchdog(
 		app.now,
 		app.net.isOnline,
@@ -530,8 +562,9 @@ func main() {
 // instead of exiting, which would tear the tsnet node down every few seconds.
 func listenFunnel(srv *tsnet.Server, lc *local.Client) net.Listener {
 	lastMsg := ""
+	cfg := funnelTLSConfig(lc.GetCertificate)
 	for {
-		ln, err := srv.ListenFunnel("tcp", ":443")
+		ln, err := srv.ListenFunnel("tcp", ":443", tsnet.FunnelTLSConfig(cfg))
 		if err == nil {
 			emit("FUNNEL_LISTENING")
 			return ln

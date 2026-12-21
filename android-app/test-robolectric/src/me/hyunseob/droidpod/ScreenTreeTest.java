@@ -94,6 +94,28 @@ public class ScreenTreeTest {
         log.title("any other format is the compact one");
         log.text(a.captureSummary("{\"format\":\"xml\"}"));
         Golden.check("tree-rows", log.text());
+
+        // Every JSON node always includes enabled as a boolean (true or false),
+        // preserves folded row labels, and includes checked only on checkable nodes.
+        JSONObject jsonScreen = a.service.captureScreen(new JSONObject("{\"format\":\"json\"}"));
+        org.json.JSONArray nodes = jsonScreen.getJSONArray("nodes");
+        boolean sawEnabledTrue = false, sawEnabledFalse = false, sawFoldedWifi = false, sawSwitchChecked = false;
+        for (int i = 0; i < nodes.length(); i++) {
+            JSONObject n = nodes.getJSONObject(i);
+            org.junit.Assert.assertTrue("every json node carries enabled: " + n, n.has("enabled"));
+            org.junit.Assert.assertTrue("enabled must be boolean: " + n, n.get("enabled") instanceof Boolean);
+            if (n.getBoolean("enabled")) sawEnabledTrue = true;
+            else sawEnabledFalse = true;
+            if ("Wi-Fi | Connected to Home".equals(n.optString("text"))) sawFoldedWifi = true;
+            if ("Switch".equals(n.optString("class"))) {
+                org.junit.Assert.assertTrue("checkable switch carries checked", n.has("checked"));
+                org.junit.Assert.assertFalse(n.getBoolean("checked"));
+                sawSwitchChecked = true;
+            } else {
+                org.junit.Assert.assertFalse("non-checkable node omits checked: " + n, n.has("checked"));
+            }
+        }
+        org.junit.Assert.assertTrue(sawEnabledTrue && sawEnabledFalse && sawFoldedWifi && sawSwitchChecked);
     }
 
     @Test
@@ -188,7 +210,7 @@ public class ScreenTreeTest {
 
     /** What one client did is not for another to read, with the guard on or off. */
     @Test
-    public void theActivityLogIsLeftOut() throws Exception {
+    public void ownerOnlyViewsAreLeftOut() throws Exception {
         // find waits for a screen that has just changed; the clock here only moves when told to.
         org.robolectric.shadows.ShadowSystemClock.advanceBy(java.time.Duration.ofSeconds(5));
         String own = BridgeService.PACKAGE;
@@ -198,14 +220,17 @@ public class ScreenTreeTest {
                 view(own, "LinearLayout", 0, 40, 320, 400).id(own + ":id/activity_log").add(
                         view(own, "ListView", 0, 40, 320, 400).scroll().add(
                                 view(own, "TextView", 0, 40, 320, 80).text("Other Agent tapped"))),
+                view(own, "LinearLayout", 0, 80, 320, 400).id(own + ":id/connection_diagnostics").add(
+                        view(own, "TextView", 0, 80, 320, 140).text("Diagnostic sample")),
                 view(own, "TextView", 0, 400, 160, 440).text("Last: Other Agent").id(own + ":id/activity_log")));
         for (boolean guard : new boolean[] {true, false}) {
             TestApp.prefs().edit().putBoolean("sensitive_guard", guard).commit();
             for (String params : new String[] {"{}", "{\"format\":\"json\",\"only_interactive\":false}"}) {
                 String seen = a.capture(params);
                 org.junit.Assert.assertTrue(seen, seen.contains("Recent activity"));
-                org.junit.Assert.assertFalse(seen, seen.contains("Other Agent") || seen.contains("hidden_protected"));
+                org.junit.Assert.assertFalse(seen, seen.contains("Other Agent") || seen.contains("Diagnostic sample") || seen.contains("hidden_protected"));
             }
+            org.junit.Assert.assertEquals(0, a.service.find(new JSONObject("{\"text\":\"Diagnostic sample\"}")).getInt("count"));
             org.junit.Assert.assertEquals(0, a.service.find(new JSONObject("{\"text\":\"Other Agent tapped\"}")).getInt("count"));
         }
         // The same id in another app is that app's own business.

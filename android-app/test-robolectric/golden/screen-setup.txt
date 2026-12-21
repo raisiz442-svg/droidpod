@@ -343,6 +343,7 @@ ScrollView
             Text "Public Funnel" color=#FFFFFFFF size=13 highlighted bg=#FF1F7A31 pad=10,10,10,10 tappable
             Text "Tailnet Only" color=#FF9AA4B0 size=13 plain bg=#00000000 pad=10,10,10,10 tappable
           Text "Public Funnel: for Claude, ChatGPT, Meta Muse · Tailnet Only: private to your Tailscale devices" color=#FF9AA4B0 size=12 top=8
+          Button "Connection diagnostics" color=#FFF1F3F5 size=13 plain bg=#FF262C34 stroke=#FF353D47/1 pad=14,0,14,0 top=12 tappable
           View bg=#FF2A3038 top=16
           Text "Tailscale hostname" color=#FF9AA4B0 size=13 top=14
           LinearLayout top=8
@@ -419,6 +420,7 @@ ScrollView
               Text "Saved scripts only" color=#FF9AA4B0 size=12 top=2
             Text "Change" color=#FF56D364 size=13 pad=10,8,2,8 tappable
           Text "Only saved scripts you approved run. Anything else asks you first." color=#FF8B96A3 size=12 top=2
+          Text "Stop all running scripts" color=#FFF0B072 size=13 pad=10,8,2,8 top=6 tappable
           LinearLayout bg=#FF141619 stroke=#FF2A3038/1 top=12
             LinearLayout desc="tidy. Approved · Disabled · Runs: 0" pad=12,10,12,10 tappable
               Text "tidy" color=#FF9AA4B0 size=14
@@ -600,3 +602,8 @@ ScrollView
               Text "Recent activity" color=#FFF1F3F5 size=14
               Text "See which agent did what on this phone" color=#FF9AA4B0 size=12 top=2
             Text "View" color=#FF6CB6FF size=13 pad=10,8,2,8 tappable
+          LinearLayout top=14
+            LinearLayout
+              Text "Volume Down pause" color=#FFF1F3F5 size=14
+              Text "Press Volume Down twice within 0.4 seconds to pause remote access. Volume still changes. Other keys are ignored. The shortcut may not work with the screen off." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 off desc="Volume Down pause"

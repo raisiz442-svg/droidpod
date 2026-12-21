@@ -5,10 +5,10 @@
     [1003] EditText edit password(filled) [0,80,320,120]
     [1004] TextView "Alice" [0,120,320,160]
   {"format":"json","package":"com.example.chat","screen_on":true,"is_locked":false,"ime_visible":false,"windows":[{"type":"app","package":"com.example.chat","title":"Chat","bounds":[0,0,320,470],"active":true}],"truncated":false,"node_count":4}
-    {"node_id":2001,"class":"Button","text":"Send","desc":"Send message","res_id":"send","clickable":true,"bounds":[0,0,100,40]}
-    {"node_id":2002,"class":"EditText","text":"hello","editable":true,"bounds":[0,40,320,80]}
-    {"node_id":2003,"class":"EditText","editable":true,"password":true,"bounds":[0,80,320,120]}
-    {"node_id":2004,"class":"TextView","text":"Alice","bounds":[0,120,320,160]}
+    {"node_id":2001,"class":"Button","text":"Send","desc":"Send message","res_id":"send","clickable":true,"enabled":true,"bounds":[0,0,100,40]}
+    {"node_id":2002,"class":"EditText","text":"hello","editable":true,"enabled":true,"bounds":[0,40,320,80]}
+    {"node_id":2003,"class":"EditText","editable":true,"enabled":true,"password":true,"bounds":[0,80,320,120]}
+    {"node_id":2004,"class":"TextView","text":"Alice","enabled":true,"bounds":[0,120,320,160]}
   tree_gen_base: 501
   {"format":"compact","package":"com.example.chat","screen_on":true,"is_locked":false,"ime_visible":false,"windows":[{"type":"app","package":"com.example.chat","title":"Chat","bounds":[0,0,320,470],"active":true}],"truncated":false,"node_count":4}
     [3001] Button "Send" desc="Send message" #send click [0,0,100,40]

@@ -8,6 +8,12 @@ import (
 //go:embed guides/guide.md
 var guideResourceText string
 
+// Keep migration examples out of the installed skill. Append them only
+// to the guide that clients explicitly request through resources/read.
+//
+//go:embed guides/migration.md
+var migrationResourceText string
+
 //go:embed guides/script-api.md
 var scriptAPIResourceText string
 
@@ -25,15 +31,15 @@ var mcpResources = []mcpResource{
 		URI:         "droidpod://guide",
 		Name:        "guide",
 		Title:       "DroidPod Usage Guide",
-		Description: "Workflows, navigation, selectors, image zoom/crop, direct IME fallback, lists, notification replies, and outcome recovery.",
+		Description: "Workflows, navigation, selectors, image zoom/crop, direct IME fallback, lists, notification replies, connection diagnostics, and outcome recovery.",
 		MimeType:    "text/markdown",
-		Text:        guideResourceText,
+		Text:        guideResourceText + "\n" + migrationResourceText,
 	},
 	{
 		URI:         "droidpod://script-api",
 		Name:        "script-api",
 		Title:       "DroidPod Script API Reference",
-		Description: "Complete phone_script JavaScript API: globals, signatures, defaults, return shapes, catchable vs fatal errors, approval flow, and examples.",
+		Description: "Complete phone_script API including globals, signatures, defaults, return shapes, catchable vs fatal errors, approval flow, and examples.",
 		MimeType:    "text/markdown",
 		Text:        scriptAPIResourceText,
 	},

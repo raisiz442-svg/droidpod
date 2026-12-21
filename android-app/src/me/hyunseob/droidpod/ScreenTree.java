@@ -209,7 +209,7 @@ final class ScreenTree {
                 }
                 if (PhoneAccessibilityService.isProtectedNode(c)) {
                     // The count is of Sensitive App Guard's doing only.
-                    if (visible && !PhoneAccessibilityService.isActivityLogNode(c)) hidden[0]++;
+                    if (visible && !PhoneAccessibilityService.isOwnerOnlyNode(c)) hidden[0]++;
                     continue;
                 }
                 N k = visible ? describe(c) : new N();
@@ -379,7 +379,7 @@ final class ScreenTree {
         if (n.checkable) o.put("checked", n.checked);
         if (n.focused) o.put("focused", true);
         if (n.selected) o.put("selected", true);
-        if (!n.enabled) o.put("enabled", false);
+        o.put("enabled", n.enabled);
         if (n.password) o.put("password", true);
         o.put("bounds", boundsJson(n.b));
         return o;

@@ -1,5 +1,8 @@
 == what the app keeps of tsfunnel's status
 > tsfunnel reports nothing but that it is not paused
+  state controlCheckedAt: 0 -> recorded
+  state controlOkAt: 0 -> recorded
+  state controlResult: null -> "ok"
   state clientCount: -1 -> 0
   state ownerSessionCount: -1 -> 0
   sent to tsfunnel: GET /control/status
@@ -38,12 +41,12 @@
 == the pause flag follows the phone's preference
 > tsfunnel reports that it is paused, the phone is not
   sent to tsfunnel: GET /control/status
-  sent to tsfunnel: POST /control/pause {"paused":false}
+  sent to tsfunnel: POST /control/pause {"paused":false,"pause_epoch":0}
 > the phone is paused
   pref paused: null -> true
 > tsfunnel reports that it is not paused, the phone is
   sent to tsfunnel: GET /control/status
-  sent to tsfunnel: POST /control/pause {"paused":true}
+  sent to tsfunnel: POST /control/pause {"paused":true,"pause_epoch":0}
 > tsfunnel reports that it is paused, as the phone is
   sent to tsfunnel: GET /control/status
 > the phone is resumed

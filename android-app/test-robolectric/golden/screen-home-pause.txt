@@ -66,12 +66,21 @@ ScrollView
               Text "Recent activity" color=#FFF1F3F5 size=14
               Text "See which agent did what on this phone" color=#FF9AA4B0 size=12 top=2
             Text "View" color=#FF6CB6FF size=13 pad=10,8,2,8 tappable
+          LinearLayout top=14
+            LinearLayout
+              Text "Volume Down pause" color=#FFF1F3F5 size=14
+              Text "Press Volume Down twice within 0.4 seconds to pause remote access. Volume still changes. Other keys are ignored. The shortcut may not work with the screen off." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 off desc="Volume Down pause"
 > tap "Pause"
+  state controlCheckedAt: 0 -> recorded
+  state controlOkAt: 0 -> recorded
+  state controlResult: null -> "ok"
   state ownerSessionCount: -1 -> 0
+  pref input_pause_epoch: null -> 1
   pref paused: null -> true
   toast: "Paused. Remote access is off."
   sent to tsfunnel: GET /control/status
-  sent to tsfunnel: POST /control/pause {"paused":true}
+  sent to tsfunnel: POST /control/pause {"paused":true,"pause_epoch":1}
 == paused (changes)
         LinearLayout top=18
 -         LinearLayout bg=#FF16281E stroke=#FF274835/1 pad=18,16,18,16
@@ -146,6 +155,7 @@ ScrollView
   pref paused: true -> false
   toast: "Resumed. Connected clients can reach this phone again."
   sent to tsfunnel: GET /control/status
+  sent to tsfunnel: POST /control/pause {"paused":false,"pause_epoch":1}
 == resumed (changes)
         LinearLayout top=18
 -         LinearLayout bg=#FF292014 stroke=#FF543D1D/1 pad=18,16,18,16

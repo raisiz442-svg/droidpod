@@ -29,8 +29,9 @@ final class MainUi {
 
     /** What a tap does. */
     enum Act {
-        /** Pause or resume. */
-        TOGGLE_PAUSE,
+        /** A stale Pause button must never resume after a hardware pause. */
+        PAUSE,
+        RESUME,
         /** Open {@link Action#url}, a link that came from tsfunnel, after the check every such link gets. */
         OPEN_TAILSCALE,
         /** Open {@link Action#url}, a link written into the app. */
@@ -358,12 +359,12 @@ final class MainUi {
             ui.banner(Tone.AMBER, false, Tone.AMBER, Tone.AMBER);
             ui.statusTitle = s.get(UiStrings.Key.BANNER_PAUSED_TITLE);
             ui.statusDetail = s.get(UiStrings.Key.BANNER_PAUSED_DETAIL);
-            ui.statusButton(s.get(UiStrings.Key.ACTION_RESUME), true, new Action(Act.TOGGLE_PAUSE));
+            ui.statusButton(s.get(UiStrings.Key.ACTION_RESUME), true, new Action(Act.RESUME));
         } else if (live && !st.tsOnline) {
             ui.banner(Tone.AMBER, true, Tone.AMBER, Tone.AMBER);
             ui.statusTitle = s.get(UiStrings.Key.BANNER_RECONNECTING_TITLE);
             ui.statusDetail = s.get(UiStrings.Key.BANNER_RECONNECTING_DETAIL);
-            ui.statusButton(s.get(UiStrings.Key.ACTION_PAUSE), false, new Action(Act.TOGGLE_PAUSE));
+            ui.statusButton(s.get(UiStrings.Key.ACTION_PAUSE), false, new Action(Act.PAUSE));
         } else if (live) {
             ui.banner(Tone.GREEN, false, Tone.GREEN, Tone.GREEN);
             ui.statusTitle = s.get(UiStrings.Key.BANNER_LIVE_TITLE, modeLabel);
@@ -371,7 +372,7 @@ final class MainUi {
                     : (clients == 0 ? s.get(UiStrings.Key.BANNER_CLIENTS_NONE)
                             : s.plural(UiStrings.PluralKey.BANNER_CLIENTS_COUNT, clients, clients));
             ui.statusDetail = s.get(UiStrings.Key.BANNER_LIVE_DETAIL, clientSummary);
-            ui.statusButton(s.get(UiStrings.Key.ACTION_PAUSE), false, new Action(Act.TOGGLE_PAUSE));
+            ui.statusButton(s.get(UiStrings.Key.ACTION_PAUSE), false, new Action(Act.PAUSE));
         } else if (needsLogin) {
             ui.banner(Tone.AMBER, false, Tone.AMBER, Tone.AMBER);
             ui.statusTitle = s.get(st.tsKeyExpired
@@ -407,7 +408,7 @@ final class MainUi {
                         certWait("Let's Encrypt", st.certProvisioningSince, in.elapsedNow, s));
             }
             ui.statusButton(s.get(paused ? UiStrings.Key.ACTION_RESUME : UiStrings.Key.ACTION_PAUSE),
-                    paused, new Action(Act.TOGGLE_PAUSE));
+                    paused, new Action(paused ? Act.RESUME : Act.PAUSE));
         } else {
             ui.banner(Tone.PLAIN, true, Tone.DIM, Tone.PLAIN);
             ui.statusTitle = s.get(!st.mcpUrl.isEmpty()
@@ -415,7 +416,7 @@ final class MainUi {
                     : UiStrings.Key.BANNER_CONNECTING_TITLE);
             ui.statusDetail = lastStatus;
             ui.statusButton(s.get(paused ? UiStrings.Key.ACTION_RESUME : UiStrings.Key.ACTION_PAUSE),
-                    paused, new Action(Act.TOGGLE_PAUSE));
+                    paused, new Action(paused ? Act.RESUME : Act.PAUSE));
         }
 
         // Home warning banner when one or more permissions drop, Tailscale key

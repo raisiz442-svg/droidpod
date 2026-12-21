@@ -1,5 +1,8 @@
 == set up and live: what tsfunnel says about Tailscale
 > tsfunnel reports a healthy node
+  state controlCheckedAt: 0 -> recorded
+  state controlOkAt: 0 -> recorded
+  state controlResult: null -> "ok"
   state tsBackendState: "" -> "Running"
   state clientCount: -1 -> 0
   state ownerSessionCount: -1 -> 0

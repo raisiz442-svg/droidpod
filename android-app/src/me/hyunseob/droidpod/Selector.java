@@ -5,6 +5,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -53,6 +54,10 @@ final class Selector {
     final String textRegex;
     final String resId;
     final String cls;
+    /** Required editable state, or null when not filtered. */
+    final Boolean editable;
+    /** Required effective clickable state (node or clickable ancestor), or null when not filtered. */
+    final Boolean clickable;
     /** The container the target must be inside, or null. */
     final Selector within;
     /** 0-based position among the matches in reading order, or null. */
@@ -79,6 +84,11 @@ final class Selector {
 
     Selector(String text, String desc, String hint, String textRegex, String resId, String cls,
             Selector within, Integer index) {
+        this(text, desc, hint, textRegex, resId, cls, null, null, within, index);
+    }
+
+    Selector(String text, String desc, String hint, String textRegex, String resId, String cls,
+            Boolean editable, Boolean clickable, Selector within, Integer index) {
         this.text = blankToNull(text);
         this.desc = blankToNull(desc);
         this.hint = blankToNull(hint);
@@ -87,6 +97,8 @@ final class Selector {
         if (rid != null && rid.startsWith("#")) rid = blankToNull(rid.substring(1));
         this.resId = rid;
         this.cls = blankToNull(cls);
+        this.editable = editable;
+        this.clickable = clickable;
         this.within = within;
         this.index = index;
         this.textLc = norm(this.text);
@@ -99,7 +111,7 @@ final class Selector {
     static Selector ofString(String s) {
         if (s == null) return null;
         String t = s.trim();
-        if (t.startsWith("#")) return new Selector(null, null, null, null, t.substring(1), null, null, null);
+        if (t.startsWith("#")) return new Selector(null, null, null, null, t, null, null, null);
         return new Selector(t, null, null, null, null, null, null, null);
     }
 
@@ -327,7 +339,8 @@ final class Selector {
 
     /** True when no key that looks at a node is set (within and index alone select nothing). */
     boolean isEmpty() {
-        return text == null && desc == null && hint == null && regex == null && resId == null && cls == null;
+        return text == null && desc == null && hint == null && regex == null && resId == null && cls == null
+                && editable == null && clickable == null;
     }
 
     /**
@@ -338,6 +351,17 @@ final class Selector {
      * @param clsFull the node's full class name, or ""
      */
     int match(String nodeText, String nodeDesc, String nodeHint, String resIdFull, String clsFull) {
+        return match(nodeText, nodeDesc, nodeHint, resIdFull, clsFull, false, false);
+    }
+
+    int match(String nodeText, String nodeDesc, String nodeHint, String resIdFull, String clsFull,
+            boolean nodeEditable, boolean nodeClickable) {
+        return match(nodeText, nodeDesc, nodeHint, resIdFull, clsFull, nodeEditable, () -> nodeClickable);
+    }
+
+    int match(String nodeText, String nodeDesc, String nodeHint, String resIdFull, String clsFull,
+            boolean nodeEditable, BooleanSupplier nodeClickable) {
+        if (editable != null && editable.booleanValue() != nodeEditable) return NONE;
         if (resId != null && !resIdMatches(resIdFull)) return NONE;
         if (cls != null && !classMatches(clsFull)) return NONE;
         String t = norm(nz(nodeText));
@@ -372,6 +396,7 @@ final class Selector {
             }
         }
         if (regex != null && !find(regex, nz(nodeText)) && !find(regex, nz(nodeDesc))) return NONE;
+        if (clickable != null && clickable.booleanValue() != nodeClickable.getAsBoolean()) return NONE;
         return quality;
     }
 
@@ -421,6 +446,8 @@ final class Selector {
         add(sb, "text_regex", textRegex);
         add(sb, "res_id", resId);
         add(sb, "class", cls);
+        addBool(sb, "editable", editable);
+        addBool(sb, "clickable", clickable);
         if (within != null) sb.append(sb.length() > 0 ? " " : "").append("within (").append(within.describe()).append(")");
         if (index != null) sb.append(sb.length() > 0 ? " " : "").append("index ").append(index);
         return sb.toString();
@@ -431,6 +458,12 @@ final class Selector {
         if (sb.length() > 0) sb.append(" and ");
         String shown = v.length() > 60 ? v.substring(0, 60) + "…" : v;
         sb.append(key).append(" \"").append(shown).append('"');
+    }
+
+    private static void addBool(StringBuilder sb, String key, Boolean v) {
+        if (v == null) return;
+        if (sb.length() > 0) sb.append(" and ");
+        sb.append(key).append(' ').append(v);
     }
 
     /**
@@ -499,7 +532,7 @@ final class Selector {
         if (s == null) return true;
         for (int i = 0; i < s.length(); i++) {
             char c = s.charAt(i);
-            if (Character.isSpaceChar(c) || Character.isWhitespace(c)) continue;
+            if (c <= ' ' || c == '\u0085' || Character.isSpaceChar(c) || Character.isWhitespace(c)) continue;
             if (c == '\u200B' || c == '\u200C' || c == '\u200D' || c == '\u2060' || c == '\uFEFF') continue;
             return false;
         }

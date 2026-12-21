@@ -7,6 +7,7 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -53,10 +54,48 @@ const (
 	// linkMaxRequest bounds a request: requests are small JSON documents in
 	// both directions.
 	linkMaxRequest = 1 << 20
-	// linkMaxBody bounds an answer: a screenshot is the largest thing that
-	// travels, at a few megabytes.
+	// linkFileUploadPath is the sealed loopback path for raw binary file uploads
+	// (up to 8 MiB plus a small JSON header frame), keeping regular /rpc and
+	// /control requests bounded at 1 MiB.
+	linkFileUploadPath = "/rpc/file-upload"
+	linkMaxFileRequest = (8 << 20) + (64 << 10)
+	linkMaxFileMeta    = 64 << 10
+	// linkMaxBody bounds an answer: a screenshot or file download is the largest
+	// thing that travels, at up to 8-32 megabytes.
 	linkMaxBody = 32 << 20
 )
+
+func linkMaxRequestFor(path string) int64 {
+	if path == linkFileUploadPath {
+		return linkMaxFileRequest
+	}
+	return linkMaxRequest
+}
+
+// encodeFileFrame packs a small JSON header and raw binary payload into one
+// sealed LocalLink body: [4-byte big-endian metaLen][metaJSON][data].
+func encodeFileFrame(metaJSON, data []byte) ([]byte, error) {
+	if len(metaJSON) > linkMaxFileMeta {
+		return nil, errors.New("file frame metadata too large")
+	}
+	out := make([]byte, 4+len(metaJSON)+len(data))
+	binary.BigEndian.PutUint32(out[:4], uint32(len(metaJSON)))
+	copy(out[4:], metaJSON)
+	copy(out[4+len(metaJSON):], data)
+	return out, nil
+}
+
+// decodeFileFrame unpacks a LocalLink binary file frame.
+func decodeFileFrame(frame []byte) (metaJSON, data []byte, err error) {
+	if len(frame) < 4 {
+		return nil, nil, errors.New("truncated file frame")
+	}
+	metaLen := int(binary.BigEndian.Uint32(frame[:4]))
+	if metaLen < 0 || metaLen > linkMaxFileMeta || 4+metaLen > len(frame) {
+		return nil, nil, errors.New("invalid file frame metadata length")
+	}
+	return frame[4 : 4+metaLen], frame[4+metaLen:], nil
+}
 
 var (
 	errLinkNotConfigured = errors.New("local link has no secret")
@@ -199,11 +238,11 @@ func (l *localLink) accept(w http.ResponseWriter, r *http.Request) *linkRequest 
 	if d := nowMs - tsMs; d > linkClockWindow.Milliseconds() || d < -linkClockWindow.Milliseconds() {
 		return deny()
 	}
-	sealed, err := io.ReadAll(http.MaxBytesReader(w, r.Body, linkMaxRequest+64))
+	path := r.URL.RequestURI()
+	sealed, err := io.ReadAll(http.MaxBytesReader(w, r.Body, linkMaxRequestFor(path)+64))
 	if err != nil {
 		return deny()
 	}
-	path := r.URL.RequestURI()
 	body, err := l.open(linkReqAAD(l.instance, id, ts, method, path), sealed)
 	if err != nil {
 		return deny()

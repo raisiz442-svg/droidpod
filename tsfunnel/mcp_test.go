@@ -16,12 +16,13 @@ import (
 )
 
 type bridgeRequest struct {
-	Action     string         `json:"action"`
-	Params     map[string]any `json:"params"`
-	DeadlineMs int            `json:"deadline_ms"`
-	CallerName string         `json:"caller_name,omitempty"`
-	CallerID   string         `json:"caller_id,omitempty"`
-	LeaseTTLMs int64          `json:"lease_ttl_ms,omitempty"`
+	ScriptEpoch *int64         `json:"script_epoch,omitempty"`
+	Action      string         `json:"action"`
+	Params      map[string]any `json:"params"`
+	DeadlineMs  int            `json:"deadline_ms"`
+	CallerName  string         `json:"caller_name,omitempty"`
+	CallerID    string         `json:"caller_id,omitempty"`
+	LeaseTTLMs  int64          `json:"lease_ttl_ms,omitempty"`
 }
 
 // linkedBridge serves h as the phone bridge behind the local link, the way
@@ -183,6 +184,16 @@ func TestStatusIssuesPassThroughCompact(t *testing.T) {
 	}
 }
 
+// Each source may be the only one the client has cached when the phone goes offline.
+func checkConnectionHelp(t *testing.T, source, text string) {
+	t.Helper()
+	for _, label := range []string{"Settings → Network → Connection diagnostics", "Check Public Funnel", "Copy diagnostics"} {
+		if !strings.Contains(text, label) {
+			t.Errorf("%s is missing the phone-side step %q", source, label)
+		}
+	}
+}
+
 func TestInitializeCarriesInstructions(t *testing.T) {
 	app := newApp(t.TempDir(), "http://127.0.0.1:1/rpc", "secret")
 	resp := app.handleRPC(context.Background(), map[string]any{
@@ -194,6 +205,7 @@ func TestInitializeCarriesInstructions(t *testing.T) {
 	if instructions == "" {
 		t.Fatal("initialize has no instructions")
 	}
+	checkConnectionHelp(t, "initialize", instructions)
 	if n := len(strings.Fields(instructions)); n > 150 {
 		t.Errorf("instructions are %d words, want at most 150", n)
 	}

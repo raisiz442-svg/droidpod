@@ -151,7 +151,7 @@ public class DirectInputTest {
         request.remove("ime_fallback");
         refused("no_focused_field");
         request.put("ime_fallback", "true");
-        refused("no_focused_field");
+        refused("invalid_args");
         request.put("ime_fallback", true).put("node_id", 1234);
         refused("stale_node");
         request.remove("node_id");

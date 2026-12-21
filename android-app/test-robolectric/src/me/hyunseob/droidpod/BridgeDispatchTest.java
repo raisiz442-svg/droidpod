@@ -364,6 +364,8 @@ public class BridgeDispatchTest {
             rpc(log, tsfunnel, base, "POST", "/rpc", "not json");
             rpc(log, tsfunnel, base, "POST", "/rpc", "");
             rpc(log, tsfunnel, base, "POST", "/rpc", "[1,2]");
+            assertNotEquals(0L, BridgeState.get().rpcLastAt);
+            BridgeState.update(s -> s.rpcLastAt = 0);
             rpc(log, tsfunnel, base, "GET", "/rpc", "");
             rpc(log, tsfunnel, base, "POST", "/", "{\"action\":\"pairing_code\"}");
             rpc(log, tsfunnel, base, "POST", "/rpc/extra", "{\"action\":\"pairing_code\"}");
@@ -373,6 +375,13 @@ public class BridgeDispatchTest {
             rpc(log, new LocalLink("0000000000000000000000000000000000000000000000000000000000000000"), base,
                     "POST", "/rpc", "{\"action\":\"pairing_code\"}");
             rpc(log, new LocalLink(""), base, "POST", "/rpc", "{\"action\":\"pairing_code\"}");
+            assertEquals(0L, BridgeState.get().rpcLastAt);
+            for (String path : new String[]{LocalLink.FILE_UPLOAD_PATH, LocalLink.FILE_DOWNLOAD_PATH}) {
+                BridgeState.update(s -> s.rpcLastAt = 0);
+                // An authenticated arrival counts even if its file arguments are rejected.
+                tsfunnel.call(base, "POST", path, "{}".getBytes(StandardCharsets.UTF_8), 1500, 5000);
+                assertNotEquals(path, 0L, BridgeState.get().rpcLastAt);
+            }
         }
         log.effects();
         Golden.check("rpc-local-link", log.text());

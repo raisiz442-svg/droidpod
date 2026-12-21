@@ -598,11 +598,18 @@ func (r *androidDNSResolver) exchangeTCP(ctx context.Context, addr string, query
 	return resp, nil
 }
 
+// A DNS subrequest shares the lookup's deadline and cancellation, but not
+// its request values. In particular, the resolver's HTTPS connection must
+// never fire the caller's httptrace hooks for the destination being resolved.
+type dnsRequestContext struct{ context.Context }
+
+func (dnsRequestContext) Value(any) any { return nil }
+
 func (r *androidDNSResolver) exchangeDoH(ctx context.Context, endpoint string, query []byte) ([]byte, error) {
 	if r.dohClient == nil {
 		return nil, errors.New("doh disabled")
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(query))
+	req, err := http.NewRequestWithContext(dnsRequestContext{ctx}, http.MethodPost, endpoint, bytes.NewReader(query))
 	if err != nil {
 		return nil, err
 	}

@@ -101,7 +101,7 @@ func userLogf(format string, args ...any) {
 // is the caller's text.
 func routeLabel(path string) string {
 	switch path {
-	case "/", "/health", "/mcp",
+	case "/", "/health", "/mcp", "/files",
 		"/favicon.ico", "/favicon.png", "/icon.png", "/favicon.svg", "/icon.svg",
 		"/apple-touch-icon.png", "/apple-touch-icon-precomposed.png",
 		"/oauth/device", "/oauth/verify", "/oauth/register", "/oauth/authorize", "/oauth/token",
@@ -109,9 +109,12 @@ func routeLabel(path string) string {
 		"/.well-known/oauth-authorization-server", "/.well-known/openid-configuration":
 		return path
 	}
-	// The id names one request; it stays out of the log.
+	// The id names one request or file handle; it stays out of the log.
 	if strings.HasPrefix(path, "/approve/") {
 		return "/approve/(id)"
+	}
+	if strings.HasPrefix(path, "/files/") {
+		return "/files/(id)"
 	}
 	return "(other)"
 }

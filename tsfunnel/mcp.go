@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const serverVersion = "0.10.2"
+const serverVersion = "0.12.0"
 
 func textResult(id any, text string, isError bool) map[string]any {
 	result := map[string]any{
@@ -29,6 +29,12 @@ func errorResult(id any, mutating bool, err error) map[string]any {
 		pe = &phoneError{outcomeUnknown, "bridge_error", err.Error()}
 	}
 	m := map[string]any{"error_code": pe.Code, "error": pe.Msg}
+	var epe *extraPhoneError
+	if errors.As(err, &epe) {
+		for k, v := range epe.Extra {
+			m[k] = v
+		}
+	}
 	if mutating {
 		m["outcome"] = pe.Outcome
 	}
@@ -269,8 +275,12 @@ func (a *App) handleRPC(ctx context.Context, msg map[string]any) (answer map[str
 			return errorResult(id, true, &phoneError{outcomeNotSent, "insufficient_scope",
 				"this connection was approved for " + scopeRead + " only, so it cannot use " + name})
 		}
-		if hasArgs && rawArgs != nil && !okArgs {
-			return errorResult(id, spec.mutating, &phoneError{outcomeNotSent, "invalid_args", "arguments must be an object."})
+		if hasArgs && !okArgs {
+			msg := "arguments must be an object."
+			if rawArgs == nil {
+				msg += " For a call without options, omit arguments or send {}."
+			}
+			return errorResult(id, spec.mutating, &phoneError{outcomeNotSent, "invalid_args", msg})
 		}
 		if !hasCaller {
 			caller = rpcCaller{}
@@ -278,8 +288,8 @@ func (a *App) handleRPC(ctx context.Context, msg map[string]any) (answer map[str
 		if spec.local {
 			return a.handleScriptTool(ctx, id, name, args, caller, hasCaller)
 		}
-		if pe := validateToolArgs(name, args); pe != nil {
-			return errorResult(id, spec.mutating, pe)
+		if err := validateToolArgsErr(name, args); err != nil {
+			return errorResult(id, spec.mutating, err)
 		}
 		if name == "phone_release" {
 			return a.handleRelease(ctx, id, caller)

@@ -15,10 +15,20 @@ import org.robolectric.annotation.GraphicsMode;
 
 @RunWith(RobolectricTestRunner.class)
 public class ScreenshotTest {
+    @Test public void rejectsInvalidOptionsBeforeCapture() throws Exception {
+        for (String json : new String[] {
+                "{\"max_width\":239}", "{\"max_width\":1081}", "{\"quality\":29}", "{\"quality\":96}",
+                "{\"grid\":null}", "{\"crop\":null}", "{\"quality\":\"75\"}",
+                "{\"crop\":{\"x\":0,\"y\":0,\"width\":1,\"height\":1,\"coord_space\":null}}"}) {
+            assertEquals(json, "invalid_args", assertThrows(BridgeException.class,
+                    () -> Screenshot.create(1080, 2400, new JSONObject(json), null)).code);
+        }
+    }
+
     @Test public void geometryUsesFinalImagePixels() throws Exception {
         int[] size = {1080, 2401};
-        for (int[] spec : new int[][] {{1,240,40}, {360,360,50}, {540,540,50},
-                {720,720,80}, {1080,1080,100}, {1400,1080,100}}) {
+        for (int[] spec : new int[][] {{240,240,40}, {360,360,50}, {540,540,50},
+                {720,720,80}, {1080,1080,100}}) {
             Screenshot shot = Screenshot.create(size[0], size[1], new JSONObject().put("grid", true).put("max_width", spec[0]), null);
             assertEquals(spec[1], shot.width);
             assertEquals(spec[2], shot.step);
@@ -166,9 +176,12 @@ public class ScreenshotTest {
         assertTrue(org.robolectric.Shadows.shadowOf(a.service).getGesturesDispatched().isEmpty());
     }
 
-    @Test public void optionalNullValuesBehaveLikeOmittedFields() throws Exception {
-        JSONObject options = new JSONObject().put("grid", JSONObject.NULL)
-                .put("crop", JSONObject.NULL).put("grid_step", JSONObject.NULL);
+    @Test public void onlyOmissionUsesDefaults() throws Exception {
+        JSONObject options = new JSONObject();
+        for (String key : new String[] {"grid", "crop", "grid_step", "quality", "max_width"}) {
+            assertEquals("invalid_args", assertThrows(BridgeException.class,
+                    () -> Screenshot.create(1080, 2400, new JSONObject().put(key, JSONObject.NULL), null)).code);
+        }
         Screenshot plain = Screenshot.create(1080, 2400, options, null);
         assertEquals(0, plain.step);
         assertEquals(720, plain.width);

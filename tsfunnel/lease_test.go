@@ -349,6 +349,9 @@ func TestHTTPMultiBotScreenLeaseEndToEnd(t *testing.T) {
 
 	postTool := func(token, name string, args map[string]any) (map[string]any, bool) {
 		t.Helper()
+		if args == nil {
+			args = map[string]any{}
+		}
 		payload, _ := json.Marshal(map[string]any{
 			"jsonrpc": "2.0",
 			"id":      1,

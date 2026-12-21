@@ -44,6 +44,14 @@ public class BackgroundKillTest {
         assertEquals(ctx.getString(R.string.notice_bg_kill_generic), alert());
     }
 
+    @Test
+    public void diagnosticsKeepOnlyTheTimeAndCategoryOfAnExit() {
+        startAfter(ApplicationExitInfo.REASON_PACKAGE_UPDATED, "private description 123456");
+        String report = Diagnostics.report(ctx, BridgeState.get());
+        assertTrue(report, report.contains("Last app exit · 1970-01-01 00:00:00 · App update"));
+        assertTrue(!report.contains("private description") && !report.contains("123456"));
+    }
+
     /** Android 11 ends the app when the owner allows it to install its updates. */
     @Test
     public void allowingUpdatesIsNotReportedAsAKill() {

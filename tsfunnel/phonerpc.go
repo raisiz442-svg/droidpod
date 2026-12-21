@@ -47,6 +47,13 @@ type phoneError struct {
 	Msg     string
 }
 
+type extraPhoneError struct {
+	phoneError
+	Extra map[string]any
+}
+
+func (e *extraPhoneError) Unwrap() error { return &e.phoneError }
+
 func (e *phoneError) Error() string { return e.Msg }
 
 // transportError classifies a failure to reach the Android bridge. A refused
@@ -120,6 +127,9 @@ func (a *App) callPhoneRPCBudget(ctx context.Context, action string, params map[
 		"action":      action,
 		"params":      params,
 		"deadline_ms": budgetMs,
+	}
+	if epoch, ok := ctx.Value(scriptEpochKey{}).(int64); ok {
+		reqBody["script_epoch"] = epoch
 	}
 	if caller.ClientID != "" {
 		reqBody["caller_name"] = caller.displayName()

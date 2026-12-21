@@ -85,10 +85,9 @@ final class Screenshot {
 
     static Screenshot create(ScreenContext ctx, JSONObject p, Screenshot last) throws BridgeException {
         int w = ctx.width, h = ctx.height;
-        PhoneAccessibilityService.rejectUnknownKeys(p, SHOT_KEYS, false, "phone_screenshot", null);
-        if (!p.isNull("grid") && !(p.opt("grid") instanceof Boolean)) {
-            throw BridgeException.failed("invalid_args", "grid must be a boolean.");
-        }
+        PhoneAccessibilityService.validateOptions(p, SHOT_KEYS, false, "phone_screenshot", null);
+        int maxWidth = PhoneAccessibilityService.boundedInt(p, "max_width", DEFAULT_MAX_WIDTH, 240, 1080, false);
+        PhoneAccessibilityService.boundedInt(p, "quality", 75, 30, 95, false);
         boolean grid = p.optBoolean("grid", !p.isNull("grid_step"));
         if (!grid && !p.isNull("grid_step")) {
             throw BridgeException.failed("invalid_args", "grid_step conflicts with grid:false.");
@@ -105,7 +104,7 @@ final class Screenshot {
         } else if (!p.isNull("crop")) {
             JSONObject c = p.optJSONObject("crop");
             if (c == null) throw BridgeException.failed("invalid_args", "crop needs x, y, width and height.");
-            PhoneAccessibilityService.rejectUnknownKeys(c, CROP_KEYS, false, "phone_screenshot.crop", null);
+            PhoneAccessibilityService.validateOptions(c, CROP_KEYS, false, "phone_screenshot.crop", null);
             boolean image = forCoordinates(last, p, c, ctx) != null;
             int maxX = image ? last.width : w;
             int maxY = image ? last.height : h;
@@ -121,7 +120,7 @@ final class Screenshot {
                     last.top + (int) Math.ceil((double) bottom * last.regionHeight / last.height))
                     : new Rect(x, y, right, bottom);
         }
-        return new Screenshot(ctx, p.optInt("max_width", DEFAULT_MAX_WIDTH), region, step,
+        return new Screenshot(ctx, maxWidth, region, step,
                 p.optString(RpcDispatcher.PARAM_CALLER_ID, ""));
     }
 

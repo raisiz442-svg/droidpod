@@ -25,14 +25,14 @@
     [8003] FrameLayout "Alice | See you at 7" click [0,90,320,150]
     [8004] EditText edit [0,190,320,230]
   {"format":"json","package":"com.example.chat","tree_package":"com.android.systemui","screen_on":true,"is_locked":false,"ime_visible":false,"windows":[{"type":"system","package":"com.android.systemui","title":"Notification shade","bounds":[0,0,320,470]},{"type":"app","package":"com.example.chat","title":"Chat","bounds":[0,0,320,470]}],"truncated":false,"node_count":8,"hidden_protected":4}
-    {"node_id":9001,"class":"FrameLayout","bounds":[0,0,320,470]}
-    {"node_id":9002,"class":"TextView","text":"Notifications","bounds":[0,0,320,30]}
-    {"node_id":9003,"class":"FrameLayout","clickable":true,"bounds":[0,30,320,90]}
-    {"node_id":9004,"class":"TextView","bounds":[0,30,320,50]}
-    {"node_id":9005,"class":"TextView","bounds":[0,50,320,90]}
-    {"node_id":9006,"class":"FrameLayout","text":"Alice | See you at 7","clickable":true,"bounds":[0,90,320,150]}
-    {"node_id":9007,"class":"ImageView","bounds":[0,150,40,190]}
-    {"node_id":9008,"class":"EditText","editable":true,"bounds":[0,190,320,230]}
+    {"node_id":9001,"class":"FrameLayout","enabled":true,"bounds":[0,0,320,470]}
+    {"node_id":9002,"class":"TextView","text":"Notifications","enabled":true,"bounds":[0,0,320,30]}
+    {"node_id":9003,"class":"FrameLayout","clickable":true,"enabled":true,"bounds":[0,30,320,90]}
+    {"node_id":9004,"class":"TextView","enabled":true,"bounds":[0,30,320,50]}
+    {"node_id":9005,"class":"TextView","enabled":true,"bounds":[0,50,320,90]}
+    {"node_id":9006,"class":"FrameLayout","text":"Alice | See you at 7","clickable":true,"enabled":true,"bounds":[0,90,320,150]}
+    {"node_id":9007,"class":"ImageView","enabled":true,"bounds":[0,150,40,190]}
+    {"node_id":9008,"class":"EditText","editable":true,"enabled":true,"bounds":[0,190,320,230]}
 == the shade loses focus: the app window is read, where the same words are the app's own
   {"format":"compact","package":"com.example.chat","screen_on":true,"is_locked":false,"ime_visible":false,"windows":[{"type":"system","package":"com.android.systemui","title":"Notification shade","bounds":[0,0,320,470]},{"type":"app","package":"com.example.chat","title":"Chat","bounds":[0,0,320,470]}],"truncated":false,"node_count":1}
     [10001] TextView "Your code is 493817" [0,0,320,40]

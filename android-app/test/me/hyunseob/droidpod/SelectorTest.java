@@ -22,6 +22,7 @@ final class SelectorTest {
         readingOrder();
         readingOrderIsTransitive();
         describeNamesKeys();
+        booleanFiltersDistinguishFalseFromOmitted();
     }
 
     private static Selector sel(String text, String desc, String hint, String re, String resId, String cls) {
@@ -198,7 +199,7 @@ final class SelectorTest {
     }
 
     private static void blankKeysAreLeftOut() {
-        String[] blanks = {"\u00a0", " \u200a ", "\u200b", "\u200c\u200d", "\u2060\ufeff", "\u3000\u2009", "\t\n"};
+        String[] blanks = {"\u0000", "\u0085", "\u00a0", " \u200a ", "\u200b", "\u200c\u200d", "\u2060\ufeff", "\u3000\u2009", "\t\n"};
         for (String b : blanks) {
             Check.that(Selector.blank(b), "blank: " + escape(b));
             Check.that(sel(b, b, b, null, null, null).isEmpty(), "a selector of blanks is empty: " + escape(b));
@@ -222,6 +223,9 @@ final class SelectorTest {
     private static void withinString() {
         Selector w = Selector.ofString("#list");
         Check.eq("list", w.resId, "#name is a res_id");
+        Check.that(Selector.ofString("#").isEmpty(), "a prefix needs an id");
+        Check.eq("#", Selector.ofString("##").resId, "a literal hash is an id");
+        Check.eq("#list", Selector.ofString("##list").resId, "strip only one prefix");
         Check.eq(null, w.text, "and not a text");
         Selector t = Selector.ofString("Recent orders");
         Check.eq("Recent orders", t.text, "anything else is a text");
@@ -292,5 +296,44 @@ final class SelectorTest {
     private static void describeNamesKeys() {
         Selector s = new Selector("OK", null, null, null, "confirm", null, Selector.ofString("#dialog"), 2);
         Check.eq("text \"OK\" and res_id \"confirm\" within (res_id \"dialog\") index 2", s.describe(), "describe");
+        Selector b = new Selector("Install", null, null, null, null, null, Boolean.FALSE, Boolean.TRUE, null, null);
+        Check.eq("text \"Install\" and editable false and clickable true", b.describe(), "describe booleans");
+    }
+
+    private static void booleanFiltersDistinguishFalseFromOmitted() {
+        Selector omitted = new Selector("Weather", null, null, null, null, null, null, null, null, null);
+        Selector notEditable = new Selector("Weather", null, null, null, null, null, Boolean.FALSE, null, null, null);
+        Selector onlyEditable = new Selector("Weather", null, null, null, null, null, Boolean.TRUE, null, null, null);
+        Selector onlyClickable = new Selector("Weather", null, null, null, null, null, null, Boolean.TRUE, null, null);
+        Selector notClickable = new Selector("Weather", null, null, null, null, null, null, Boolean.FALSE, null, null);
+
+        Check.that(!new Selector(null, null, null, null, null, null, Boolean.FALSE, null, null, null).isEmpty(),
+                "editable:false alone is a valid selector");
+        Check.that(!new Selector(null, null, null, null, null, null, null, Boolean.TRUE, null, null).isEmpty(),
+                "clickable:true alone is a valid selector");
+
+        // Omitted matches both editable=true and editable=false, clickable=true and clickable=false.
+        Check.eq(Selector.EXACT, omitted.match("Weather", "", "", "", "", true, true), "omitted matches editable+clickable");
+        Check.eq(Selector.EXACT, omitted.match("Weather", "", "", "", "", false, false), "omitted matches plain");
+
+        // editable:false excludes editable nodes, editable:true requires them.
+        Check.eq(Selector.NONE, notEditable.match("Weather", "", "", "", "", true, true), "editable:false rejects editable");
+        Check.eq(Selector.EXACT, notEditable.match("Weather", "", "", "", "", false, true), "editable:false matches non-editable");
+        Check.eq(Selector.EXACT, onlyEditable.match("Weather", "", "", "", "", true, false), "editable:true matches editable");
+        Check.eq(Selector.NONE, onlyEditable.match("Weather", "", "", "", "", false, true), "editable:true rejects non-editable");
+
+        // clickable:false excludes clickable nodes, clickable:true requires them.
+        Check.eq(Selector.EXACT, onlyClickable.match("Weather", "", "", "", "", false, true), "clickable:true matches clickable");
+        Check.eq(Selector.NONE, onlyClickable.match("Weather", "", "", "", "", false, false), "clickable:true rejects non-clickable");
+        Check.eq(Selector.NONE, notClickable.match("Weather", "", "", "", "", false, true), "clickable:false rejects clickable");
+        Check.eq(Selector.EXACT, notClickable.match("Weather", "", "", "", "", false, false), "clickable:false matches non-clickable");
+
+        // Lazy clickable supplier is not called when cheaper filters already failed.
+        final int[] calls = {0};
+        Check.eq(Selector.NONE, onlyClickable.match("Other", "", "", "", "", false, () -> {
+            calls[0]++;
+            return true;
+        }), "text mismatch short-circuits clickable check");
+        Check.eq(0, calls[0], "clickable supplier skipped on text mismatch");
     }
 }

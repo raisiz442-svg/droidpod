@@ -23,6 +23,7 @@ final class Prefs {
     public static final String KEY_PAIRING_CODE = "pairing_code";
     /** Kill switch: while true, nothing remote reaches the phone. Survives restarts. */
     public static final String KEY_PAUSED = "paused";
+    private static final String KEY_HARDWARE_PAUSE = "hardware_pause";
     /** Sensitive App Guard, on unless the user turns it off. */
     public static final String KEY_SENSITIVE_GUARD = "sensitive_guard";
     /** The owner's protected apps, as {@link SensitiveApps#of} reads them. */
@@ -148,6 +149,16 @@ final class Prefs {
 
     public static boolean isPaused(Context ctx) {
         return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_PAUSED, false);
+    }
+
+    static boolean hardwarePauseEnabled(Context ctx) {
+        return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_HARDWARE_PAUSE, false);
+    }
+
+    static void setHardwarePause(Context ctx, boolean enabled) {
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(KEY_HARDWARE_PAUSE, enabled).apply();
+        PhoneAccessibilityService service = PhoneAccessibilityService.instance;
+        if (service != null) service.updateHardwarePause();
     }
 
     static boolean isPendingTsReset(Context ctx) {

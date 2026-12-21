@@ -77,6 +77,7 @@ final class UpdateRules {
         for (String abi : abis) {
             if ("arm64-v8a".equals(abi)) return "droidpod-v" + version + ".apk";
             if ("armeabi-v7a".equals(abi)) return "droidpod-v" + version + "-armeabi-v7a.apk";
+            if ("x86_64".equals(abi)) return "droidpod-v" + version + "-x86_64.apk";
         }
         return "";
     }

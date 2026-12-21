@@ -61,6 +61,11 @@ ScrollView
               Text "Recent activity" color=#FFF1F3F5 size=14
               Text "See which agent did what on this phone" color=#FF9AA4B0 size=12 top=2
             Text "View" color=#FF6CB6FF size=13 pad=10,8,2,8 tappable
+          LinearLayout top=14
+            LinearLayout
+              Text "Volume Down pause" color=#FFF1F3F5 size=14
+              Text "Press Volume Down twice within 0.4 seconds to pause remote access. Volume still changes. Other keys are ignored. The shortcut may not work with the screen off." color=#FF9AA4B0 size=12 top=2
+            Switch "" color=#FFFFFFFF size=14 off desc="Volume Down pause"
 > state: joined the tailnet
   state mcpUrl: "" -> "https://droidpod.tail1234.ts.net/mcp"
   state lastStatus: "Starting…" -> "Joined the tailnet. Opening Funnel…"

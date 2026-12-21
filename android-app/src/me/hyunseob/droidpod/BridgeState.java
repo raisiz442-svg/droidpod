@@ -82,6 +82,16 @@ final class BridgeState {
     final String certError;
     /** True while a BridgeService instance is alive in this process. */
     final boolean serviceRunning;
+    /** Local observations only. Times are Unix milliseconds, zero if not observed. */
+    final long childStartedAt;
+    final boolean childFunnel;
+    final boolean rpcListening;
+    final long rpcLastAt;
+    final long controlCheckedAt;
+    final long controlOkAt;
+    final String controlResult;
+    /** True only when the latest sync included valid listener counters for this run. */
+    final boolean hasListenerSample;
     /** Live Tailscale health reported by tsfunnel's watchdog. */
     final boolean tsOnline;
     final String tsBackendState;
@@ -158,6 +168,14 @@ final class BridgeState {
         certProvisioningSince = e.certProvisioningSince;
         certError = e.certError;
         serviceRunning = e.serviceRunning;
+        childStartedAt = e.childStartedAt;
+        childFunnel = e.childFunnel;
+        rpcListening = e.rpcListening;
+        rpcLastAt = e.rpcLastAt;
+        controlCheckedAt = e.controlCheckedAt;
+        controlOkAt = e.controlOkAt;
+        controlResult = e.controlResult;
+        hasListenerSample = e.hasListenerSample;
         tsOnline = e.tsOnline;
         tsBackendState = e.tsBackendState;
         tsKeyExpired = e.tsKeyExpired;
@@ -210,6 +228,14 @@ final class BridgeState {
         long certProvisioningSince = 0L;
         String certError = "";
         boolean serviceRunning = false;
+        long childStartedAt;
+        boolean childFunnel;
+        boolean rpcListening;
+        long rpcLastAt;
+        long controlCheckedAt;
+        long controlOkAt;
+        String controlResult;
+        boolean hasListenerSample;
         boolean tsOnline = true;
         String tsBackendState = "";
         boolean tsKeyExpired = false;
@@ -263,6 +289,14 @@ final class BridgeState {
             certProvisioningSince = s.certProvisioningSince;
             certError = s.certError;
             serviceRunning = s.serviceRunning;
+            childStartedAt = s.childStartedAt;
+            childFunnel = s.childFunnel;
+            rpcListening = s.rpcListening;
+            rpcLastAt = s.rpcLastAt;
+            controlCheckedAt = s.controlCheckedAt;
+            controlOkAt = s.controlOkAt;
+            controlResult = s.controlResult;
+            hasListenerSample = s.hasListenerSample;
             tsOnline = s.tsOnline;
             tsBackendState = s.tsBackendState;
             tsKeyExpired = s.tsKeyExpired;

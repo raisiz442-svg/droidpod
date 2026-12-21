@@ -27,6 +27,10 @@ on:
         description: "Auto-bump patch version + versionCode if current version is already released"
         type: boolean
         default: true
+      update_golden:
+        description: "Regenerate Robolectric golden UI snapshots and push to current branch before testing"
+        type: boolean
+        default: false
       release_tag:
         description: "Optional tag override (leave empty to use v<versionName> for in-app updater)"
         type: string
@@ -51,7 +55,7 @@ jobs:
           fetch-depth: 0
 
       - name: Auto-bump version for in-app updater
-        if: ${{ github.event_name == 'push' || inputs.auto_bump }}
+        if: ${{ github.ref_name == 'main' && (github.event_name == 'push' || inputs.auto_bump) }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -78,6 +82,13 @@ jobs:
             echo "Release $cur_tag does not exist yet; keeping $cur_ver."
             echo "RELEASE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           fi
+
+      - name: Check version, i18n, and MCP schema consistency
+        if: ${{ github.event_name == 'push' || inputs.run_tests }}
+        run: |
+          python3 scripts/bump-version.py --check
+          python3 scripts/check-i18n.py
+          python3 scripts/check-mcp-schema.py
 
       - uses: actions/setup-go@v7
         with:
@@ -130,6 +141,20 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: "platforms;android-36 build-tools;36.0.0"
+
+      - name: Update Robolectric golden snapshots (when requested)
+        if: ${{ inputs.update_golden }}
+        run: |
+          set -euo pipefail
+          GOLDEN_UPDATE=1 ./android-app/test-robolectric.sh
+          if ! git diff --quiet -- android-app/test-robolectric/golden/; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add android-app/test-robolectric/golden/
+            git commit -m "test: refresh Robolectric golden snapshots after upstream merge [skip ci]"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+            echo "RELEASE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          fi
 
       - name: Test app screens and services (Robolectric)
         if: ${{ github.event_name == 'push' || inputs.run_tests }}

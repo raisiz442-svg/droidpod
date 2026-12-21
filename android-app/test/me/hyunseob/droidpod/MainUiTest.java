@@ -97,12 +97,13 @@ final class MainUiTest {
         Check.eq("2 clients · TLS active", ui.statusDetail, "with the clients counted");
         Check.eq(MainUi.Tone.GREEN, ui.bannerTone, "in green");
         Check.eq("Pause", ui.statusAction, "and offers to pause");
-        Check.that(!ui.statusPrimary && ui.statusRun.act == MainUi.Act.TOGGLE_PAUSE, "as a quiet button");
+        Check.that(!ui.statusPrimary && ui.statusRun.act == MainUi.Act.PAUSE, "as a quiet button");
 
         in.paused = true;
         ui = MainUi.of(in);
         Check.eq("Paused", ui.statusTitle, "a paused server says so even while live");
         Check.that(ui.statusPrimary && "Resume".equals(ui.statusAction), "and puts Resume forward");
+        Check.eq(MainUi.Act.RESUME, ui.statusRun.act, "only the Resume button resumes");
 
         in = inputs(bs -> {
             bs.funnelReady = true;

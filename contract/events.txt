@@ -3,11 +3,12 @@
 # An event is a line tsfunnel prints with this launch's event tag in front.
 # Its name is the text up to and including the first "=", or the fixed words
 # before the first value.
-# handles: the app changes its state or its status notification on it.
+# handles: the app changes its state, diagnostic history or status notification on it.
 # ignores: the line is only logged.
 MODE= | ignores | MODE=funnel
 PUBLIC_BASE= | ignores | PUBLIC_BASE=https://pixel.tail1234.ts.net
-CONTROL_LISTENING= | ignores | CONTROL_LISTENING=127.0.0.1:18788
+CONTROL_LISTEN_FAILED | handles | CONTROL_LISTEN_FAILED
+CONTROL_LISTENING= | handles | CONTROL_LISTENING=127.0.0.1:18788
 MCP_URL= | handles | MCP_URL=https://pixel.tail1234.ts.net/mcp
 READY Funnel listening on | handles | READY Funnel listening on https://pixel.tail1234.ts.net/mcp
 READY Tailnet-only listening on | handles | READY Tailnet-only listening on https://pixel.tail1234.ts.net/mcp
@@ -25,4 +26,4 @@ TS_NEEDS_LOGIN= | handles | TS_NEEDS_LOGIN=https://login.tailscale.com/a/1a2b3c4
 TS_OFFLINE= | handles | TS_OFFLINE=status_error
 TS_ONLINE | handles | TS_ONLINE
 TS_START_ERROR= | handles | TS_START_ERROR=ipv6_unavailable
-TS_WATCHDOG_RESTART= | ignores | TS_WATCHDOG_RESTART=offline_too_long
+TS_WATCHDOG_RESTART= | handles | TS_WATCHDOG_RESTART=offline_too_long

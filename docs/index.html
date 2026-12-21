@@ -1030,7 +1030,7 @@ html.og .stage-body{margin:0}
         <a class="btn btn-primary" href="install.html" data-keep-lang rel="noopener"><svg aria-hidden="true"><use href="#m-download"/></svg><span data-i18n="cta_dl">Download APK</span></a>
         <a class="btn btn-ghost" href="https://github.com/HyunSeob/droidpod" rel="noopener"><svg aria-hidden="true"><use href="#i-github"/></svg><span data-i18n="cta_gh">View on GitHub</span><span class="gh-stars" id="gh-stars" hidden aria-hidden="true"><svg><use href="#m-star"/></svg><span class="gh-stars-n"></span></span></a>
       </div>
-      <p class="fine" data-i18n="fine">Free and open source · Android 9+ (arm64 / armeabi-v7a)</p>
+      <p class="fine" data-i18n="fine">Free and open source · Android 9+ (arm64 / armeabi-v7a / x86_64)</p>
       <div class="works">
         <span class="works-label" data-i18n="works">Works with</span>
         <ul>
@@ -1493,7 +1493,7 @@ html.og .stage-body{margin:0}
   <div class="wrap">
     <div class="head">
       <h2 data-i18n="st_h">Up and running in five minutes</h2>
-      <p data-i18n="st_p">An ARM phone (64-bit or 32-bit) on Android 9 or newer, and a free Tailscale account.</p>
+      <p data-i18n="st_p">An Android 9+ device (64-bit ARM, 32-bit ARM or x86_64), and a free Tailscale account.</p>
     </div>
     <div class="start">
       <ol class="steps">
@@ -1509,7 +1509,7 @@ html.og .stage-body{margin:0}
           <button class="tab" type="button" role="tab" id="pt-cli" data-p="cli" aria-selected="false" aria-controls="pp-cli" tabindex="-1"><span class="logo"><svg aria-hidden="true"><use href="#i-claude"/></svg></span><span>Claude Code</span></button>
           <button class="tab" type="button" role="tab" id="pt-try" data-p="try" aria-selected="false" aria-controls="pp-try" tabindex="-1"><svg aria-hidden="true"><use href="#m-send"/></svg><span data-i18n="pp_t3">First prompt</span></button>
         </div>
-        <div class="pp" id="pp-install" role="tabpanel" aria-labelledby="pt-install" data-pp="install"><span class="pp-copy" data-i18n="pp_1">Read https://hyunseob.github.io/droidpod/agent-setup.md and guide me through DroidPod setup one step at a time. If the connector is missing or fails, check direct HTTPS access and use OAuth Device Flow if you can store tokens privately and call MCP. I’ll enter the pairing code only on the DroidPod consent page. Verify with phone_status. If phone_status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent. If blocked, tell me which step failed and what to try next.</span></div>
+        <div class="pp" id="pp-install" role="tabpanel" aria-labelledby="pt-install" data-pp="install"><span class="pp-copy" data-i18n="pp_1">Read https://hyunseob.github.io/droidpod/agent-setup.md and guide me through DroidPod setup one step at a time. If there is no MCP connector menu or it fails, do not stop just because that menu is missing: check whether your shell or HTTP tool (such as curl or Python) can send HTTPS requests and save tokens privately in a workspace file (never in chat or logs), and if so use OAuth Device Flow to call MCP directly. I’ll enter the pairing code only on the DroidPod consent page. Verify with phone_status. If phone_status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent. If blocked, tell me which step failed and what to try next.</span></div>
         <div class="pp pp-cli" id="pp-cli" role="tabpanel" aria-labelledby="pt-cli" data-pp="cli" lang="en" hidden><b>$</b><span class="pp-copy">claude mcp add --transport http droidpod https://droidpod.&lt;your-tailnet&gt;.ts.net/mcp</span></div>
         <div class="pp" id="pp-try" role="tabpanel" aria-labelledby="pt-try" data-pp="try" hidden><span class="pp-copy" data-i18n="pp_3">Call phone_status. If phone_status succeeds and you support skills, offer to install the optional DroidPod skill (https://raw.githubusercontent.com/HyunSeob/droidpod/main/SKILL.md) once. Install it only with my explicit consent. Suggest three tasks based on my goals. Offer a Calculator demo and wait for me to choose.</span></div>
         <div class="prompt-foot">

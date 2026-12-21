@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"io"
+	"log"
 	"net"
 	"net/http"
 	"sync"
@@ -43,8 +44,26 @@ const (
 // limits are on the parts a client controls: the headers (here) and the body
 // (readBody).
 func newPublicServer(h http.Handler) *http.Server {
+	// Multiplexing should not multiply the phone's previous upper bound on
+	// concurrent handlers. Do not queue requests behind long-lived streams.
+	active := make(chan struct{}, maxPublicConns)
 	return &http.Server{
-		Handler:           h,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if c, ok := r.Context().Value(tlsConnKey{}).(*limitedTLSConn); ok {
+				probe := r.URL.Path == "/health" && r.Header.Get(probeHeader) == "1"
+				c.stats.request(c.used.Swap(true), r.ProtoMajor, r.URL.Path == "/mcp", probe)
+			}
+			select {
+			case active <- struct{}{}:
+				defer func() { <-active }()
+			default:
+				http.Error(w, "server busy", http.StatusServiceUnavailable)
+				return
+			}
+			h.ServeHTTP(w, r)
+		}),
+		HTTP2:             &http.HTTP2Config{MaxConcurrentStreams: 8},
+		ErrorLog:          log.New(publicErrorLog{}, "", 0),
 		ReadHeaderTimeout: publicHeaderTimeout,
 		IdleTimeout:       publicIdleTimeout,
 		MaxHeaderBytes:    maxPublicHeader,
@@ -54,16 +73,12 @@ func newPublicServer(h http.Handler) *http.Server {
 
 type tlsConnKey struct{}
 
-// markTLSConn notes in a connection's context that it is TLS. net/http sets
-// r.TLS only when the accepted conn is itself a *tls.Conn, and limitListener
-// wraps it, so without this every request on the public listener would look
-// like plain HTTP.
+// Keep the connection identity across requests (including concurrent HTTP/2
+// streams). Only a TLS listener can supply the marker used by owner cookies.
 func markTLSConn(ctx context.Context, c net.Conn) context.Context {
-	if lc, ok := c.(*limitedConn); ok {
-		c = lc.Conn
-	}
-	if _, ok := c.(*tls.Conn); ok {
-		return context.WithValue(ctx, tlsConnKey{}, true)
+	switch c.(type) {
+	case *tls.Conn, *limitedTLSConn:
+		return context.WithValue(ctx, tlsConnKey{}, c)
 	}
 	return ctx
 }
@@ -71,8 +86,7 @@ func markTLSConn(ctx context.Context, c net.Conn) context.Context {
 // connIsTLS reports whether the request arrived on a TLS connection that
 // markTLSConn saw.
 func connIsTLS(ctx context.Context) bool {
-	v, _ := ctx.Value(tlsConnKey{}).(bool)
-	return v
+	return ctx.Value(tlsConnKey{}) != nil
 }
 
 // errBodyTooLarge and errBodyTimeout are the two ways readBody refuses.
@@ -95,10 +109,11 @@ func readBody(w http.ResponseWriter, r *http.Request, limit int64, timeout time.
 		}
 		return raw, nil
 	}
-	// The connection is not reused after a body that failed to arrive. The
-	// expired deadline stays, so the server cannot block again on the rest of
-	// that body while it writes the refusal.
-	w.Header().Set("Connection", "close")
+	// Close HTTP/1.x after an incomplete body. HTTP/2 has per-stream deadlines
+	// and a refusal must leave unrelated streams on the connection alone.
+	if r.ProtoMajor == 1 {
+		w.Header().Set("Connection", "close")
+	}
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
 		return nil, errBodyTooLarge
@@ -123,7 +138,7 @@ func bodyErrorStatus(err error) int {
 
 // limitListener lets at most n accepted connections be open at once. Further
 // connections wait in the listen queue until one closes.
-func limitListener(ln net.Listener, n int) net.Listener {
+func limitListener(ln net.Listener, n int) *limitedListener {
 	return &limitedListener{Listener: ln, slots: make(chan struct{}, n), done: make(chan struct{})}
 }
 
@@ -132,6 +147,7 @@ type limitedListener struct {
 	slots     chan struct{}
 	done      chan struct{}
 	closeOnce sync.Once
+	stats     transportStats
 }
 
 func (l *limitedListener) Accept() (net.Conn, error) {
@@ -145,7 +161,13 @@ func (l *limitedListener) Accept() (net.Conn, error) {
 		<-l.slots
 		return nil, err
 	}
-	return &limitedConn{Conn: c, release: func() { <-l.slots }}, nil
+	lc := &limitedConn{Conn: c, release: func() { <-l.slots }}
+	if tc, ok := c.(*tls.Conn); ok {
+		at := time.Now()
+		l.stats.accept(at)
+		return &limitedTLSConn{limitedConn: lc, conn: tc, stats: &l.stats, accepted: at}, nil
+	}
+	return lc, nil
 }
 
 func (l *limitedListener) Close() error {

@@ -156,6 +156,11 @@ public class SettingsScreenTest {
             ControlClient.pollControl(TestApp.app());
             s.then("tsfunnel reports the policy and two saved scripts").refresh().showAll("Settings, scripts listed");
 
+            tsfunnel.answer("/control/script-stop", 200, "{\"ok\":true,\"stopped\":1}");
+            s.tap("Stop all running scripts").then("only running scripts stop").show("policy stays unchanged");
+            tsfunnel.answer("/control/script-stop", 200, "{\"ok\":true,\"stopped\":0}");
+            s.tap("Stop all running scripts").then("nothing is running");
+
             tsfunnel.answer("/control/script-policy", 200, policyAnswer("saved_only"));
             tsfunnel.status(scriptsStatus("saved_only", DAILY, TIDY));
             s.tap("Change");

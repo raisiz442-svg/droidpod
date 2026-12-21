@@ -108,6 +108,11 @@ final class ActivityLog {
             case "phone_clipboard":
                 return ctx.getString(R.string.activity_tool_clipboard);
             case "phone_files":
+                if ("write".equals(e.detail)) return ctx.getString(R.string.activity_tool_files_write);
+                if ("list".equals(e.detail)) return ctx.getString(R.string.activity_tool_files_list);
+                if ("get".equals(e.detail)) return ctx.getString(R.string.activity_tool_files_get);
+                if ("upload".equals(e.detail)) return ctx.getString(R.string.activity_tool_files_upload);
+                if ("download".equals(e.detail)) return ctx.getString(R.string.activity_tool_files_download);
                 return ctx.getString(R.string.activity_tool_files);
             case "phone_type":
                 return ctx.getString(R.string.activity_tool_type);
