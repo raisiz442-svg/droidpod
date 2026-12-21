@@ -1,6 +1,14 @@
 name: Build Personal APK
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "android-app/**"
+      - "tsfunnel/**"
+      - "contract/**"
+      - ".github/workflows/build-personal-apk.yml"
   workflow_dispatch:
     inputs:
       build_arm32:
@@ -15,6 +23,10 @@ on:
         description: "Publish as a GitHub Release on this repo (enables in-app self-update)"
         type: boolean
         default: true
+      auto_bump:
+        description: "Auto-bump patch version + versionCode if current version is already released"
+        type: boolean
+        default: true
       release_tag:
         description: "Optional tag override (leave empty to use v<versionName> for in-app updater)"
         type: string
@@ -23,13 +35,49 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-personal-apk
+  cancel-in-progress: false
+
 jobs:
   build:
+    if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     env:
       ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Auto-bump version for in-app updater
+        if: ${{ github.event_name == 'push' || inputs.auto_bump }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git fetch origin main --tags
+          git checkout -B main origin/main
+
+          info=$(python3 scripts/bump-version.py --check --json)
+          cur_ver=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["version"])' "$info")
+          cur_tag="v${cur_ver}"
+
+          if gh release view "$cur_tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $cur_tag already exists; bumping patch version and versionCode..."
+            bumped=$(python3 scripts/bump-version.py patch --json)
+            new_ver=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["version"])' "$bumped")
+            new_code=$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["version_code"])' "$bumped")
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add android-app/AndroidManifest.xml tsfunnel/mcp.go server.json contract/mcp-initialize.json
+            git commit -m "chore: bump version to v${new_ver} (code ${new_code}) [skip ci]"
+            git push origin main
+            echo "RELEASE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          else
+            echo "Release $cur_tag does not exist yet; keeping $cur_ver."
+            echo "RELEASE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          fi
 
       - uses: actions/setup-go@v7
         with:
@@ -37,7 +85,7 @@ jobs:
           cache-dependency-path: tsfunnel/go.sum
 
       - name: Vet and test Go server
-        if: ${{ inputs.run_tests }}
+        if: ${{ github.event_name == 'push' || inputs.run_tests }}
         working-directory: tsfunnel
         run: |
           go vet ./...
@@ -76,7 +124,7 @@ jobs:
           cache-dependency-path: android-app/test-robolectric/pom.xml
 
       - name: Test app code on the JVM
-        if: ${{ inputs.run_tests }}
+        if: ${{ github.event_name == 'push' || inputs.run_tests }}
         run: ./android-app/test.sh
 
       - uses: android-actions/setup-android@v4
@@ -84,7 +132,7 @@ jobs:
           packages: "platforms;android-36 build-tools;36.0.0"
 
       - name: Test app screens and services (Robolectric)
-        if: ${{ inputs.run_tests }}
+        if: ${{ github.event_name == 'push' || inputs.run_tests }}
         run: ./android-app/test-robolectric.sh
 
       - name: Decode personal release keystore
@@ -141,16 +189,17 @@ jobs:
           if-no-files-found: error
 
       - name: Publish GitHub Release (for in-app self-update)
-        if: ${{ inputs.publish_release }}
+        if: ${{ github.event_name == 'push' || inputs.publish_release }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG_INPUT: ${{ inputs.release_tag }}
         run: |
           set -euo pipefail
           tag="${TAG_INPUT:-v${VERSION}}"
+          target_sha="${RELEASE_SHA:-$GITHUB_SHA}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -f "$tag" "$GITHUB_SHA"
+          git tag -f "$tag" "$target_sha"
           git push -f origin "refs/tags/$tag"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$tag" dist/*.apk dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --clobber
@@ -158,5 +207,5 @@ jobs:
             gh release create "$tag" dist/*.apk dist/SHA256SUMS.txt \
               --repo "$GITHUB_REPOSITORY" \
               --title "DroidPod $tag (Personal Signed)" \
-              --notes "Personally audited and signed build from commit \`$GITHUB_SHA\`."
+              --notes "Personally audited and signed build from commit \`$target_sha\`."
           fi
