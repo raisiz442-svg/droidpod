@@ -25,15 +25,24 @@ final class KakaoReminderCoreTest {
         Check.that(KakaoReminderCore.matchesNotification(
                 "com.kakao.talk", false, "", "다른이름", "공주님", "", "긴 메시지", "공주님"),
                 "matches subText with bigText");
+        Check.that(KakaoReminderCore.matchesNotification(
+                "com.kakao.talk", false, "", "❤️공주님 (2)", "", "", "", "공주님"),
+                "matches emoji/count title even when text preview is hidden");
+        Check.that(KakaoReminderCore.matchesCandidates(
+                "com.kakao.talk", false, false, new String[] {"채팅방", "공주님"}, "공주님"),
+                "matches MessagingStyle sender candidate");
+        Check.that(KakaoReminderCore.matchesCandidates(
+                "com.kakao.talk", false, false, new String[] {"내사랑"}, "공주님, 내사랑"),
+                "matches comma-separated target alias");
+        Check.that(!KakaoReminderCore.matchesCandidates(
+                "com.kakao.talk", false, true, new String[] {"공주님"}, "공주님"),
+                "ignores ongoing/progress notification");
         Check.that(!KakaoReminderCore.matchesNotification(
                 "com.whatsapp", false, "", "공주님", "", "hello", "", "공주님"),
                 "ignores non-KakaoTalk package");
         Check.that(!KakaoReminderCore.matchesNotification(
                 "com.kakao.talk", true, "", "공주님", "", "새 메시지 2개", "", "공주님"),
                 "ignores group summary notification");
-        Check.that(!KakaoReminderCore.matchesNotification(
-                "com.kakao.talk", false, "", "공주님", "", "", "", "공주님"),
-                "ignores empty shell notification");
         Check.that(!KakaoReminderCore.matchesNotification(
                 "com.kakao.talk", false, "", "친구", "", "안녕", "", "공주님"),
                 "ignores other sender");

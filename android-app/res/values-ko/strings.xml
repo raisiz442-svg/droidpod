@@ -481,8 +481,10 @@
     <string name="kakao_reminder_badge_off">꺼짐</string>
     <string name="kakao_reminder_badge_idle">대기 중</string>
     <string name="kakao_reminder_badge_watching">감시 중</string>
+    <string name="kakao_reminder_badge_no_access">권한 필요</string>
     <string name="kakao_reminder_status_testing">테스트 알림 전송 중…</string>
     <string name="kakao_reminder_status_off">꺼짐. Telegram Bot Token과 Chat ID를 입력하고 켜면 미확인 알림을 감시합니다.</string>
+    <string name="kakao_reminder_status_no_listener">알림 접근 권한이 꺼져 있거나 연결되지 않았습니다. 아래 시스템 확인에서 켜주세요.</string>
     <string name="kakao_reminder_status_idle">대기 중 · 카카오톡에서 %1$s 알림 대기 중입니다.</string>
     <string name="kakao_reminder_status_idle_last">대기 중 · %1$s</string>
     <string name="kakao_reminder_status_watching">감시 중 · %1$d분 경과 · %2$d/%3$d회 전송 · 다음 알림 %4$s</string>

@@ -58,20 +58,63 @@ final class KakaoReminderCore {
             String text,
             String bigText,
             String targetSender) {
+        return matchesCandidates(
+                packageName,
+                isGroupSummary,
+                false,
+                new String[] {conversationTitle, title, subText},
+                targetSender);
+    }
+
+    /**
+     * Flexible KakaoTalk matcher: checks {@code com.kakao.talk}, ignores group
+     * summaries and ongoing/progress notifications, and performs trimmed
+     * case-insensitive substring matching across all sender/title candidates
+     * (including MessagingStyle {@code sender}/{@code sender_person}).
+     * Also supports comma-separated target aliases (e.g. {@code "공주님, 내사랑"}).
+     */
+    static boolean matchesCandidates(
+            String packageName,
+            boolean isGroupSummary,
+            boolean isOngoingOrProgress,
+            String[] senderCandidates,
+            String targetSender) {
         if (!KAKAO_PACKAGE.equals(packageName)) return false;
-        if (isGroupSummary) return false;
-        String target = safeTrim(targetSender);
-        if (target.isEmpty()) return false;
-        // Ignore empty shell notifications with no message body.
-        if (safeTrim(text).isEmpty() && safeTrim(bigText).isEmpty()) return false;
-        return target.equals(safeTrim(conversationTitle))
-                || target.equals(safeTrim(title))
-                || target.equals(safeTrim(subText));
+        if (isGroupSummary || isOngoingOrProgress) return false;
+        if (senderCandidates == null || senderCandidates.length == 0) return false;
+        String rawTarget = safeTrim(targetSender);
+        if (rawTarget.isEmpty()) return false;
+
+        String[] targets = rawTarget.split(",");
+        for (String t : targets) {
+            String needle = safeTrim(t).toLowerCase(java.util.Locale.ROOT);
+            if (needle.isEmpty()) continue;
+            for (String candidate : senderCandidates) {
+                String hay = safeTrim(candidate).toLowerCase(java.util.Locale.ROOT);
+                if (!hay.isEmpty() && hay.contains(needle)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Picks the best single-line preview snippet from a notification. */
     static String extractPreview(String text, String bigText) {
-        String raw = !safeTrim(bigText).isEmpty() ? safeTrim(bigText) : safeTrim(text);
+        return extractPreview(new String[] {bigText, text});
+    }
+
+    /** Picks the first non-empty single-line preview snippet from candidate bodies. */
+    static String extractPreview(String[] bodyCandidates) {
+        if (bodyCandidates == null) return "";
+        String raw = "";
+        for (String c : bodyCandidates) {
+            String trimmed = safeTrim(c);
+            if (!trimmed.isEmpty()) {
+                raw = trimmed;
+                break;
+            }
+        }
         if (raw.isEmpty()) return "";
         String singleLine = raw.replace('\r', ' ').replace('\n', ' ').trim();
         if (singleLine.length() > MAX_PREVIEW_CHARS) {

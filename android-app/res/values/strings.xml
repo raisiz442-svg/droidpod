@@ -507,8 +507,10 @@
     <string name="kakao_reminder_badge_off">Off</string>
     <string name="kakao_reminder_badge_idle">Idle</string>
     <string name="kakao_reminder_badge_watching">Watching</string>
+    <string name="kakao_reminder_badge_no_access">No access</string>
     <string name="kakao_reminder_status_testing">Sending test alert…</string>
     <string name="kakao_reminder_status_off">Off. Add a Telegram Bot Token and Chat ID, then turn this on to watch for unread messages.</string>
+    <string name="kakao_reminder_status_no_listener">Notification access is off or not connected. Check System checks below.</string>
     <string name="kakao_reminder_status_idle">Idle · waiting for %1$s on KakaoTalk.</string>
     <string name="kakao_reminder_status_idle_last">Idle · %1$s</string>
     <string name="kakao_reminder_status_watching">Watching · %1$d min elapsed · %2$d/%3$d sent · next at %4$s</string>

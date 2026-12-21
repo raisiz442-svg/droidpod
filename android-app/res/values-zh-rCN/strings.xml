@@ -484,8 +484,10 @@
     <string name="kakao_reminder_badge_off">关闭</string>
     <string name="kakao_reminder_badge_idle">空闲</string>
     <string name="kakao_reminder_badge_watching">监控中</string>
+    <string name="kakao_reminder_badge_no_access">无权限</string>
     <string name="kakao_reminder_status_testing">正在发送测试提醒…</string>
     <string name="kakao_reminder_status_off">已关闭。添加 Telegram Bot Token 和 Chat ID 并开启后即可监控未读消息。</string>
+    <string name="kakao_reminder_status_no_listener">通知访问权限未开启或未连接，请在下方系统检查中开启。</string>
     <string name="kakao_reminder_status_idle">空闲 · 正在等待 KakaoTalk 中 %1$s 的消息。</string>
     <string name="kakao_reminder_status_idle_last">空闲 · %1$s</string>
     <string name="kakao_reminder_status_watching">监控中 · 已过 %1$d 分钟 · 已发送 %2$d/%3$d 次 · 下次 %4$s</string>

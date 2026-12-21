@@ -123,8 +123,10 @@ final class AndroidStrings implements UiStrings {
             case KAKAO_REMINDER_BADGE_OFF: return R.string.kakao_reminder_badge_off;
             case KAKAO_REMINDER_BADGE_IDLE: return R.string.kakao_reminder_badge_idle;
             case KAKAO_REMINDER_BADGE_WATCHING: return R.string.kakao_reminder_badge_watching;
+            case KAKAO_REMINDER_BADGE_NO_ACCESS: return R.string.kakao_reminder_badge_no_access;
             case KAKAO_REMINDER_STATUS_TESTING: return R.string.kakao_reminder_status_testing;
             case KAKAO_REMINDER_STATUS_OFF: return R.string.kakao_reminder_status_off;
+            case KAKAO_REMINDER_STATUS_NO_LISTENER: return R.string.kakao_reminder_status_no_listener;
             case KAKAO_REMINDER_STATUS_IDLE: return R.string.kakao_reminder_status_idle;
             case KAKAO_REMINDER_STATUS_IDLE_LAST: return R.string.kakao_reminder_status_idle_last;
             case KAKAO_REMINDER_STATUS_WATCHING: return R.string.kakao_reminder_status_watching;

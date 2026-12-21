@@ -647,10 +647,12 @@ final class MainUi {
 
     private void kakaoReminder(Inputs in, BridgeState st, UiStrings s) {
         boolean enabled = in.kakaoReminderEnabled;
-        boolean watching = enabled && st.kakaoReminderWatching;
+        boolean listenerMissing = enabled && !in.listenerOk;
+        boolean watching = enabled && !listenerMissing && st.kakaoReminderWatching;
         kakaoReminderBadge = s.get(!enabled ? UiStrings.Key.KAKAO_REMINDER_BADGE_OFF
-                : (watching ? UiStrings.Key.KAKAO_REMINDER_BADGE_WATCHING : UiStrings.Key.KAKAO_REMINDER_BADGE_IDLE));
-        kakaoReminderBadgeTone = !enabled ? Tone.DIM : (watching ? Tone.AMBER : Tone.GREEN);
+                : (listenerMissing ? UiStrings.Key.KAKAO_REMINDER_BADGE_NO_ACCESS
+                        : (watching ? UiStrings.Key.KAKAO_REMINDER_BADGE_WATCHING : UiStrings.Key.KAKAO_REMINDER_BADGE_IDLE)));
+        kakaoReminderBadgeTone = !enabled ? Tone.DIM : ((listenerMissing || watching) ? Tone.AMBER : Tone.GREEN);
 
         kakaoReminderLineTone = Tone.DIM;
         String last = st.kakaoReminderLast == null ? "" : st.kakaoReminderLast;
@@ -663,6 +665,9 @@ final class MainUi {
             if (!last.isEmpty()) {
                 kakaoReminderLineTone = st.kakaoReminderLastOk ? Tone.GREEN : Tone.AMBER;
             }
+        } else if (listenerMissing) {
+            kakaoReminderLine = s.get(UiStrings.Key.KAKAO_REMINDER_STATUS_NO_LISTENER);
+            kakaoReminderLineTone = Tone.AMBER;
         } else if (watching) {
             long nowMs = in.nowSeconds > 0L ? in.nowSeconds * 1000L : System.currentTimeMillis();
             long elapsedMin = st.kakaoReminderFirstUnreadAt > 0L

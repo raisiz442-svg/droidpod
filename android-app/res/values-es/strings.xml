@@ -491,8 +491,10 @@
     <string name="kakao_reminder_badge_off">Desactivado</string>
     <string name="kakao_reminder_badge_idle">Inactivo</string>
     <string name="kakao_reminder_badge_watching">Vigilando</string>
+    <string name="kakao_reminder_badge_no_access">Sin acceso</string>
     <string name="kakao_reminder_status_testing">Enviando alerta de prueba…</string>
     <string name="kakao_reminder_status_off">Desactivado. Agrega un Telegram Bot Token y Chat ID y actívalo para vigilar mensajes sin leer.</string>
+    <string name="kakao_reminder_status_no_listener">El acceso a notificaciones está desactivado o desconectado. Revisa las comprobaciones del sistema abajo.</string>
     <string name="kakao_reminder_status_idle">Inactivo · esperando a %1$s en KakaoTalk.</string>
     <string name="kakao_reminder_status_idle_last">Inactivo · %1$s</string>
     <string name="kakao_reminder_status_watching">Vigilando · %1$d min transcurridos · %2$d/%3$d enviados · próxima a las %4$s</string>

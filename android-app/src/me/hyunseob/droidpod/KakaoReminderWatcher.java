@@ -3,9 +3,11 @@ package me.hyunseob.droidpod;
 import android.app.AlarmManager;
 import android.app.Notification;
 import android.app.PendingIntent;
+import android.app.Person;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Parcelable;
 import android.os.PowerManager;
 import android.service.notification.StatusBarNotification;
 import android.util.Log;
@@ -15,8 +17,10 @@ import java.net.InetAddress;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ArrayBlockingQueue;
@@ -61,16 +65,7 @@ final class KakaoReminderWatcher {
                 cancelAndReset(app);
                 return;
             }
-            String target = Prefs.kakaoReminderSender(app);
-            Set<String> liveMatching = new HashSet<>();
-            if (active != null) {
-                for (StatusBarNotification sbn : active) {
-                    if (matches(sbn, target)) liveMatching.add(sbn.getKey());
-                }
-            }
-            KakaoReminderCore.ScheduleAction action = session.reconcileActiveKeys(liveMatching);
-            applySchedule(app, action);
-            publishSnapshot();
+            syncFromActive(app, active);
         } catch (Exception e) {
             Log.w(TAG, "kakao_reminder connect check failed: " + e.getClass().getSimpleName());
         }
@@ -79,10 +74,16 @@ final class KakaoReminderWatcher {
     static void onNotificationPosted(Context ctx, StatusBarNotification sbn) {
         if (sbn == null) return;
         try {
+            if (!KakaoReminderCore.KAKAO_PACKAGE.equals(sbn.getPackageName())) return;
             Context app = ctx.getApplicationContext();
             if (!isConfiguredAndEnabled(app)) return;
             String target = Prefs.kakaoReminderSender(app);
-            if (!matches(sbn, target)) return;
+            boolean matched = matches(sbn, target);
+            Notification n = sbn.getNotification();
+            boolean summary = n != null && (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
+            // Privacy-safe log: booleans only, never sender name or message text.
+            Log.i(TAG, "kakao_reminder kakao_notif summary=" + summary + " matched=" + matched);
+            if (!matched) return;
 
             String preview = extractPreview(sbn);
             int interval = Prefs.kakaoReminderIntervalMinutes(app);
@@ -120,12 +121,53 @@ final class KakaoReminderWatcher {
             Context app = ctx.getApplicationContext();
             if (!isConfiguredAndEnabled(app)) {
                 cancelAndReset(app);
-            } else {
-                publishSnapshot();
+                return;
             }
+            NotificationBridgeService svc = NotificationBridgeService.instance;
+            if (svc != null) {
+                try {
+                    syncFromActive(app, svc.getActiveNotifications());
+                    return;
+                } catch (Exception ignored) {
+                }
+            }
+            publishSnapshot();
         } catch (Exception e) {
             Log.w(TAG, "kakao_reminder settings sync failed: " + e.getClass().getSimpleName());
         }
+    }
+
+    private static void syncFromActive(Context app, StatusBarNotification[] active) {
+        String target = Prefs.kakaoReminderSender(app);
+        Set<String> liveMatching = new HashSet<>();
+        StatusBarNotification firstMatch = null;
+        if (active != null) {
+            for (StatusBarNotification sbn : active) {
+                if (matches(sbn, target)) {
+                    liveMatching.add(sbn.getKey());
+                    if (firstMatch == null) firstMatch = sbn;
+                }
+            }
+        }
+        KakaoReminderCore.ScheduleAction rec = session.reconcileActiveKeys(liveMatching);
+        applySchedule(app, rec);
+        if (firstMatch != null && !session.snapshot().watching) {
+            int interval = Prefs.kakaoReminderIntervalMinutes(app);
+            long startedAt = firstMatch.getPostTime() > 0L ? firstMatch.getPostTime() : System.currentTimeMillis();
+            KakaoReminderCore.ScheduleAction start = session.onPosted(
+                    firstMatch.getKey(), extractPreview(firstMatch), startedAt, interval);
+            // If the notification is older than now, ensure the next alarm is at least in the future.
+            if (start.kind == KakaoReminderCore.ScheduleAction.SCHEDULE) {
+                long triggerAt = Math.max(start.triggerAtMs, System.currentTimeMillis() + 5_000L);
+                scheduleAlarm(app, triggerAt);
+            }
+            for (StatusBarNotification sbn : active) {
+                if (sbn != null && liveMatching.contains(sbn.getKey()) && !sbn.getKey().equals(firstMatch.getKey())) {
+                    session.onPosted(sbn.getKey(), extractPreview(sbn), System.currentTimeMillis(), interval);
+                }
+            }
+        }
+        publishSnapshot();
     }
 
     static void onAlarmFired(Context ctx) {
@@ -366,14 +408,37 @@ final class KakaoReminderWatcher {
         if (n == null || n.extras == null) return false;
         boolean summary = (n.flags & Notification.FLAG_GROUP_SUMMARY) != 0;
         Bundle x = n.extras;
-        return KakaoReminderCore.matchesNotification(
+        boolean ongoingOrProgress = (n.flags & Notification.FLAG_ONGOING_EVENT) != 0
+                || x.getInt(Notification.EXTRA_PROGRESS_MAX, 0) > 0
+                || x.getBoolean(Notification.EXTRA_PROGRESS_INDETERMINATE, false);
+
+        List<String> candidates = new ArrayList<>(8);
+        addIfNonEmpty(candidates, x.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE));
+        addIfNonEmpty(candidates, x.getCharSequence(Notification.EXTRA_TITLE));
+        addIfNonEmpty(candidates, x.getCharSequence(Notification.EXTRA_TITLE_BIG));
+        addIfNonEmpty(candidates, x.getCharSequence(Notification.EXTRA_SUB_TEXT));
+        addIfNonEmpty(candidates, n.tickerText);
+        Parcelable[] messages = x.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (messages != null) {
+            for (Parcelable p : messages) {
+                if (!(p instanceof Bundle)) continue;
+                Bundle mb = (Bundle) p;
+                addIfNonEmpty(candidates, mb.getCharSequence("sender"));
+                try {
+                    Parcelable person = mb.getParcelable("sender_person");
+                    if (person instanceof Person) {
+                        addIfNonEmpty(candidates, ((Person) person).getName());
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+        }
+
+        return KakaoReminderCore.matchesCandidates(
                 sbn.getPackageName(),
                 summary,
-                charSeq(x.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE)),
-                charSeq(x.getCharSequence(Notification.EXTRA_TITLE)),
-                charSeq(x.getCharSequence(Notification.EXTRA_SUB_TEXT)),
-                charSeq(x.getCharSequence(Notification.EXTRA_TEXT)),
-                charSeq(x.getCharSequence(Notification.EXTRA_BIG_TEXT)),
+                ongoingOrProgress,
+                candidates.toArray(new String[0]),
                 targetSender);
     }
 
@@ -381,12 +446,27 @@ final class KakaoReminderWatcher {
         Notification n = sbn.getNotification();
         if (n == null || n.extras == null) return "";
         Bundle x = n.extras;
-        return KakaoReminderCore.extractPreview(
-                charSeq(x.getCharSequence(Notification.EXTRA_TEXT)),
-                charSeq(x.getCharSequence(Notification.EXTRA_BIG_TEXT)));
+        List<String> bodies = new ArrayList<>(6);
+        Parcelable[] messages = x.getParcelableArray(Notification.EXTRA_MESSAGES);
+        if (messages != null && messages.length > 0) {
+            Parcelable last = messages[messages.length - 1];
+            if (last instanceof Bundle) {
+                addIfNonEmpty(bodies, ((Bundle) last).getCharSequence("text"));
+            }
+        }
+        addIfNonEmpty(bodies, x.getCharSequence(Notification.EXTRA_BIG_TEXT));
+        addIfNonEmpty(bodies, x.getCharSequence(Notification.EXTRA_TEXT));
+        CharSequence[] lines = x.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+        if (lines != null && lines.length > 0) {
+            addIfNonEmpty(bodies, lines[lines.length - 1]);
+        }
+        addIfNonEmpty(bodies, n.tickerText);
+        return KakaoReminderCore.extractPreview(bodies.toArray(new String[0]));
     }
 
-    private static String charSeq(CharSequence cs) {
-        return cs == null ? "" : cs.toString().trim();
+    private static void addIfNonEmpty(List<String> out, CharSequence cs) {
+        if (cs == null) return;
+        String s = cs.toString().trim();
+        if (!s.isEmpty()) out.add(s);
     }
 }
