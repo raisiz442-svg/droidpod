@@ -20,6 +20,7 @@ final class FakeTsfunnel implements AutoCloseable {
     private static final int CONTROL_PORT = 18788;
 
     private final ServerSocket server;
+    private final Thread acceptThread;
     private final LocalLink link = new LocalLink(TestApp.linkSecret());
     private final List<String> requests = new ArrayList<>();
     private final Map<String, Object[]> answers = new HashMap<>();
@@ -51,6 +52,7 @@ final class FakeTsfunnel implements AutoCloseable {
                 }
             }
         }, "fake-tsfunnel");
+        acceptThread = t;
         t.setDaemon(true);
         t.start();
         current = this;
@@ -152,5 +154,10 @@ final class FakeTsfunnel implements AutoCloseable {
         if (current == this) current = null;
         release();
         server.close();
+        try {
+            acceptThread.join(2_000);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 }
