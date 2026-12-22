@@ -13,9 +13,9 @@ import (
 	"time"
 )
 
-// Funnel still terminates TLS on the phone with tsnet's certificate provider.
-// An HTTP/2 client can send POSTs while GET /mcp is open on the same socket.
-func funnelTLSConfig(getCert func(*tls.ClientHelloInfo) (*tls.Certificate, error)) *tls.Config {
+// Both listeners terminate TLS on the phone with tsnet's certificate provider.
+// HTTP/2 lets input POSTs share a connection with the viewer's live stream.
+func publicTLSConfig(getCert func(*tls.ClientHelloInfo) (*tls.Certificate, error)) *tls.Config {
 	http1 := &tls.Config{
 		NextProtos: []string{"http/1.1"},
 		GetCertificate: func(hi *tls.ClientHelloInfo) (*tls.Certificate, error) {
@@ -33,7 +33,7 @@ func funnelTLSConfig(getCert func(*tls.ClientHelloInfo) (*tls.Certificate, error
 		if t, ok := hi.Context().Value(timingKey{}).(*handshakeTiming); ok {
 			t.hello = time.Since(t.accepted)
 		}
-		// tsnet owns this TLS config, so net/http cannot adjust its ALPN
+		// The listener owns this TLS config, so net/http cannot adjust its ALPN
 		// list. Serve registers the h2 handler before accepting connections
 		// unless HTTP/2 is disabled (e.g. GODEBUG=http2server=0).
 		if srv, ok := hi.Context().Value(http.ServerContextKey).(*http.Server); ok && srv.TLSNextProto["h2"] == nil {

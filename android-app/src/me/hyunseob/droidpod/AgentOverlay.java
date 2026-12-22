@@ -1,6 +1,5 @@
 package me.hyunseob.droidpod;
 
-import android.accessibilityservice.AccessibilityService;
 import android.content.Context;
 import android.content.res.Resources;
 import android.graphics.Canvas;
@@ -274,7 +273,7 @@ public final class AgentOverlay {
             + "    return half4(half3(col * a), half(a));\n"
             + "}\n";
 
-    private final AccessibilityService service;
+    private final PhoneAccessibilityService service;
     private final WindowManager wm;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final float density;
@@ -289,6 +288,7 @@ public final class AgentOverlay {
 
     // Everything below is touched on the main thread only.
     private OverlayView view;
+    private String currentOwner;
     private boolean attached;
     private boolean suppressed;
 
@@ -301,7 +301,7 @@ public final class AgentOverlay {
     private final Runnable expireTask = this::beginFadeOut;
     private final Runnable detachTask = this::detachNow;
 
-    public AgentOverlay(AccessibilityService service) {
+    public AgentOverlay(PhoneAccessibilityService service) {
         this.service = service;
         this.wm = (WindowManager) service.getSystemService(Context.WINDOW_SERVICE);
         DisplayMetrics dm = service.getResources().getDisplayMetrics();
@@ -330,6 +330,12 @@ public final class AgentOverlay {
                 shownAt = now;
             }
             shownHint = true;
+            currentOwner = owner;
+            if (service.blackScreen != null) {
+                service.blackScreen.setOwner(owner);
+                shownHint = false;
+                return;
+            }
             ensureAttached();
             if (view != null) {
                 if (fresh) view.resetForShow(now);
@@ -373,7 +379,7 @@ public final class AgentOverlay {
             suppressed = suppress;
             wasAttached[0] = attached;
             if (view != null && attached) {
-                view.setVisibility(suppress ? View.INVISIBLE : View.VISIBLE);
+                view.setVisibility(suppress || service.blackScreen != null ? View.INVISIBLE : View.VISIBLE);
                 if (!suppress) view.postInvalidateOnAnimation();
             }
         };
@@ -550,8 +556,32 @@ public final class AgentOverlay {
 
     // -------------------------------------------------------------- lifecycle
 
+    // The curtain shares the indicator's owner and lease, never its capture suppression.
+    void curtainChanged() {
+        BlackScreen screen = service.blackScreen;
+        if (screen != null) {
+            screen.setOwner(visible && fadeOutAt == 0 ? currentOwner : null);
+            shownHint = false;
+            if (view != null) view.setVisibility(View.INVISIBLE);
+        } else if (visible && fadeOutAt == 0 && Prefs.showOverlayEnabled(service)) {
+            ensureAttached();
+            if (attached) {
+                shownHint = true;
+                view.resetForShow(SystemClock.uptimeMillis());
+                view.setOwner(currentOwner);
+                view.setVisibility(suppressed ? View.INVISIBLE : View.VISIBLE);
+            }
+        } else {
+            detachNow();
+        }
+    }
+
     private void beginFadeOut() {
         if (!visible || inFlight) return;
+        if (service.blackScreen != null) {
+            detachNow();
+            return;
+        }
         fadeOutAt = SystemClock.uptimeMillis();
         main.removeCallbacks(detachTask);
         // The view detaches itself when the fade completes; this only fires if
@@ -598,6 +628,8 @@ public final class AgentOverlay {
     private void detachNow() {
         main.removeCallbacks(detachTask);
         visible = false;
+        currentOwner = null;
+        if (service.blackScreen != null) service.blackScreen.setOwner(null);
         shownHint = false;
         fadeOutAt = 0L;
         if (view != null) view.clearCursor();

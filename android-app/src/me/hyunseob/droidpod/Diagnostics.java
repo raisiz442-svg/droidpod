@@ -4,25 +4,140 @@ import android.app.ApplicationExitInfo;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.os.SystemClock;
+import android.util.Log;
 import java.net.ConnectException;
 import java.net.SocketTimeoutException;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.json.JSONObject;
 
 /** Owner-only observations. Never serialize BridgeState, control replies, events or exceptions. */
 final class Diagnostics {
     private Diagnostics() {}
 
+    private static final String TAG = "DroidPod";
     private static final int LIMIT = 24;
+    static final long SLOW_RPC_MS = 3000L;
+    private static final Set<String> KNOWN_ACTIONS = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "status", "get_tree", "find", "screenshot", "wait", "click", "type", "clipboard", "scroll",
+            "drag", "pinch", "key", "global_action", "open_app", "open_url", "list_apps",
+            "get_notifications", "reply_notification", "notification_action", "read_list", "files", "release", "update",
+            "pairing_code", "take_begin", "take_frame", "take_input", "take_end")));
+    private static final Set<String> KNOWN_PHASES = Collections.unmodifiableSet(new HashSet<>(Arrays.asList(
+            "none", "steady", "capture", "status")));
+    private static final AtomicInteger rpcInFlight = new AtomicInteger();
+    private static final ThreadLocal<RpcTrace> activeRpc = new ThreadLocal<>();
+
+    /**
+     * Per-RPC metadata trace. Holds only allowlisted action/phase labels,
+     * millisecond timings and IPC counts — never package names, URLs, text or
+     * arguments.
+     */
+    static final class RpcTrace {
+        final String action;
+        final long budgetMs;
+        final long startedUptimeMs;
+        final int inFlightAtStart;
+        long steadyMs;
+        long captureMs;
+        long statusMs;
+        int rootCalls;
+        int rootNulls;
+        int slowRootNulls;
+        int layoutInspected;
+        int layoutCapped;
+        int clearCacheCalls;
+
+        RpcTrace(String action, long budgetMs, int inFlightAtStart) {
+            this.action = safeAction(action);
+            this.budgetMs = Math.max(0L, budgetMs);
+            this.startedUptimeMs = SystemClock.uptimeMillis();
+            this.inFlightAtStart = Math.max(1, inFlightAtStart);
+        }
+
+        String dominantPhase() {
+            if (steadyMs >= captureMs && steadyMs >= statusMs && steadyMs > 0) return "steady";
+            if (captureMs >= statusMs && captureMs > 0) return "capture";
+            if (statusMs > 0) return "status";
+            return "none";
+        }
+
+        void finish(Context ctx) {
+            if (activeRpc.get() == this) activeRpc.remove();
+            rpcInFlight.decrementAndGet();
+            long totalMs = Math.max(0L, SystemClock.uptimeMillis() - startedUptimeMs);
+            boolean overBudget = budgetMs > 0 && totalMs > budgetMs;
+            boolean slow = totalMs >= SLOW_RPC_MS || overBudget;
+            if (!slow && slowRootNulls <= 0) return;
+            String phase = dominantPhase();
+            Log.w(TAG, "slow_rpc action=" + action + " total_ms=" + totalMs + " budget_ms=" + budgetMs
+                    + " over_budget=" + overBudget + " phase=" + phase
+                    + " steady_ms=" + steadyMs + " capture_ms=" + captureMs + " status_ms=" + statusMs
+                    + " root_calls=" + rootCalls + " root_nulls=" + rootNulls
+                    + " slow_root_nulls=" + slowRootNulls
+                    + " layout_inspected=" + layoutInspected + " layout_capped=" + layoutCapped
+                    + " clear_cache=" + clearCacheCalls + " in_flight=" + inFlightAtStart);
+            if (ctx != null && slow) {
+                recordSlowRpc(ctx, action, phase, totalMs, overBudget, rootCalls, rootNulls,
+                        layoutInspected, inFlightAtStart);
+            }
+        }
+    }
+
+    static String safeAction(String action) {
+        return action != null && KNOWN_ACTIONS.contains(action) ? action : "other";
+    }
+
+    private static String safePhase(String phase) {
+        return phase != null && KNOWN_PHASES.contains(phase) ? phase : "none";
+    }
+
+    static RpcTrace beginRpc(String action, long budgetMs) {
+        RpcTrace trace = new RpcTrace(action, budgetMs, rpcInFlight.incrementAndGet());
+        activeRpc.set(trace);
+        return trace;
+    }
+
+    static RpcTrace currentRpc() {
+        return activeRpc.get();
+    }
+
+    static synchronized void recordSlowRpc(Context ctx, String action, String phase, long totalMs,
+            boolean overBudget, int rootCalls, int rootNulls, int layoutInspected, int inFlight) {
+        try {
+            SharedPreferences p = store(ctx);
+            p.edit()
+                    .putLong("rpc_slow_at", System.currentTimeMillis())
+                    .putString("rpc_slow_action", safeAction(action))
+                    .putString("rpc_slow_phase", safePhase(phase))
+                    .putLong("rpc_slow_ms", Math.max(0L, totalMs))
+                    .putBoolean("rpc_slow_over", overBudget)
+                    .putInt("rpc_slow_roots", Math.max(0, rootCalls))
+                    .putInt("rpc_slow_root_nulls", Math.max(0, rootNulls))
+                    .putInt("rpc_slow_inspected", Math.max(0, layoutInspected))
+                    .putInt("rpc_slow_inflight", Math.max(0, inFlight))
+                    .putInt("rpc_slow_count", p.getInt("rpc_slow_count", 0) + 1)
+                    .putInt("rpc_over_count", p.getInt("rpc_over_count", 0) + (overBudget ? 1 : 0))
+                    .apply();
+        } catch (RuntimeException ignored) {}
+    }
+
     private static final DateTimeFormatter UTC = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.US)
             .withZone(ZoneOffset.UTC);
     private static final String[] METRICS = {"accepted_at", "ok", "failed", "timeouts", "ok_at",
             "failed_at", "http_at", "mcp_at"};
 
     enum Event {
+        ACCESS_CONNECTED(R.string.diag_access_connected), ACCESS_UNBOUND(R.string.diag_access_unbound),
+        ACCESS_DESTROYED(R.string.diag_access_destroyed),
         APP(R.string.diag_app), UPDATE_FROM(R.string.diag_from),
         SERVICE_START(R.string.diag_service_start), SERVICE_STOP(R.string.diag_service_stop),
         RPC_FAILED(R.string.diag_bind), FUNNEL_START(R.string.diag_funnel_start),
@@ -235,6 +350,20 @@ final class Diagnostics {
                 .append(" · Android API ").append(Build.VERSION.SDK_INT).append("\nUTC · ").append(time(System.currentTimeMillis()));
         out.append("\n").append(ctx.getString(R.string.diag_local, mode(ctx, funnel), Prefs.isPaused(ctx) ? yes : no,
                 s.serviceRunning ? yes : no, time(s.childStartedAt), s.rpcListening ? yes : no, time(s.rpcLastAt)));
+        long slowAt = p.getLong("rpc_slow_at", 0L);
+        if (slowAt > 0L) {
+            out.append("\n").append(ctx.getString(R.string.diag_rpc_slow,
+                    time(slowAt),
+                    safeAction(p.getString("rpc_slow_action", "")),
+                    Math.max(0L, p.getLong("rpc_slow_ms", 0L)),
+                    safePhase(p.getString("rpc_slow_phase", "")),
+                    Math.max(0, p.getInt("rpc_slow_root_nulls", 0)),
+                    Math.max(0, p.getInt("rpc_over_count", 0))));
+        }
+        Boolean configured = AccessibilityMonitor.configured(ctx);
+        out.append("\n").append(ctx.getString(R.string.diag_access,
+                configured == null ? ctx.getString(R.string.diag_unknown) : configured ? yes : no,
+                PhoneAccessibilityService.instance != null ? yes : no));
         out.append("\n").append(ctx.getString(R.string.diag_control, ctx.getString(control(s.controlResult)),
                 time(s.controlCheckedAt), time(s.controlOkAt)));
         out.append("\n").append(ctx.getString(R.string.diag_listener, s.childStartedAt != 0 && s.funnelReady ? yes : no,

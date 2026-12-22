@@ -182,6 +182,7 @@ func TestScriptOptionContract(t *testing.T) {
  ()=>scroll(null),()=>drag({from:"a",to:"b",hold_ms:null}),()=>pinch(null,{scale:2}),
  ()=>key("enter",{repeat:0}),()=>wait("ok",{timeout_ms:null}),()=>globalAction("back",null),
  ()=>openApp("app",{timeout_ms:10001}),()=>openUrl("https://example.org",{wait_package:null}),
+ ()=>notificationAction({action_key:null}),()=>notificationAction({action_key:"k"},{}),
  ()=>apps(null),()=>notifications({limit:0}),()=>replyNotification({message:"hi",reply_key:"k",operation_id:null}),
  ()=>readList({group_selector:null}),()=>readField("x",null),()=>readField("x",{index:null}),
  ()=>readField("x",{regex:"["}),()=>readField("x",{flags:"i"}),()=>readField("x",{take:null}),

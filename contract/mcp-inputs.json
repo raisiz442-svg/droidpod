@@ -1,5 +1,6 @@
 {
   "valid": {
+    "phone_request_control": [{}],
     "phone_status": [{}],
     "phone_get_tree": [{}, {"format":"json","only_interactive":false,"max_nodes":120,"settle":"normal"}],
     "phone_screenshot": [
@@ -49,6 +50,7 @@
     "phone_open_url": [{"url":"https://example.org"},{"url":"https://example.org","allow_deep_link":false,"wait_package":"app","timeout_ms":0,"return_tree":false,"settle":"fast"}],
     "phone_release": [{}],
     "phone_notifications": [{},{"package_filter":"","limit":30,"only_replyable":false}],
+    "phone_notification_action": [{"action_key":"button"}],
     "phone_reply_notification": [{"reply_key":"r","message":"Hi","operation_id":"reply","allow_duplicate":false}],
     "phone_read_list": [{"within":"##list","group_selector":"##"}, {},{"direction":"down","max_scrolls":0,"max_items":1,"within":{"res_id":"items"},"item_res_id":"row","stop_on_text":"Done","stop_regex":"end","exact":false,"group_selector":{"class":"Heading"},"return_tree":false,"settle":"none"}],
     "phone_update": [{}],
@@ -74,6 +76,10 @@
     {"name":"phone_scroll","args":{"until_text":""}},
     {"name":"phone_read_list","args":{"group_selector":{"text":"A","within":"B"}}},
     {"name":"phone_screenshot","args":{"crop":{"x":0,"y":0,"width":1,"height":1,"screenshot_id":"s"}}},
+    {"name":"phone_notification_action","args":{"notification_key":"n","action_index":0}},
+    {"name":"phone_notification_action","args":{"action_key":"button","action_index":0}},
+    {"name":"phone_notification_action","args":{"action_key":" "}},
+    {"name":"phone_notification_action","args":{"action_key":null}},
     {"name":"phone_reply_notification","args":{"message":"m","reply_key":"r","operation_id":""}},
     {"name":"phone_files","args":{"action":"write","filename":"a.txt","data_base64":"YQ==","destination":"downloads","mime_type":"TEXT/PLAIN","operation_id":"1"}},
     {"name":"phone_script","args":{"code":"click('a')","timeout_ms":null}},

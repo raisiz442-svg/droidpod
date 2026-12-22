@@ -64,6 +64,7 @@ accept 0–10000 ms, with zero requesting an immediate check. `openUrl` needs
 | `openUrl(url, opts)` | `openUrl("https://...", {allow_deep_link?, wait_package?, timeout_ms?, return_tree?, settle?})` | Same as `phone_open_url`. With `wait_package`, waits for the app the link ends in and reports `launched`. Refuses DroidPod's own host (`protected_ui`). |
 | `apps(query)` | `apps("maps")` or `apps({query:"maps"})` | Same as `phone_list_apps`. |
 | `notifications(opts)` | `notifications({package_filter?, limit?, only_replyable?})` | Same as `phone_notifications`. `opts` must be an object when passed. |
+| `notificationAction(opts)` | `notificationAction({action_key})` | Send an authorized button from an active item's `actions[]` once. Verify app, message and title. Requires control, accessibility and an unlocked, lit screen. May open an app. Check the result in the app before using a fresh key. |
 | `replyNotification(opts)` | `replyNotification({reply_key, message, operation_id?, allow_duplicate?})` | Same as `phone_reply_notification`. |
 | `readList(opts)` | `readList({direction?, max_scrolls?, max_items?, within?, item_res_id?, stop_on_text?, exact?, stop_regex?, group_selector?, return_tree?, settle?})` | Same as `phone_read_list` (`return_tree` defaults to `false`). |
 | `sleep(ms)` | `sleep(500)` | Takes an integer from 0 to 5000 ms. Timeout, pause and revocation interrupt sleep. |

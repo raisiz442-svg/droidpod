@@ -52,7 +52,7 @@ func newScriptApp(t *testing.T, answer func(req bridgeRequest) any) (*App, *scri
 			}
 		}
 		switch req.Action {
-		case "click", "type", "scroll", "global_action", "open_app", "open_url", "reply_notification", "read_list":
+		case "click", "type", "scroll", "global_action", "open_app", "open_url", "reply_notification", "notification_action", "read_list":
 			return map[string]any{"outcome": outcomeSent}
 		case "find":
 			return map[string]any{"package": "com.example", "count": 1, "matches": []any{
@@ -370,7 +370,7 @@ func TestScriptReadOnlyScopeCannotSendInputs(t *testing.T) {
 		t.Error("a read-only script reached the phone with an input")
 	}
 	for _, fn := range []string{`type("x")`, `scroll("down")`, `globalAction("home")`, `openApp("Chrome")`,
-		`openUrl("https://example.com")`, `replyNotification({reply_key: "k", message: "m"})`, `readList()`} {
+		`openUrl("https://example.com")`, `notificationAction({action_key:"k"})`, `replyNotification({reply_key: "k", message: "m"})`, `readList()`} {
 		out := runTestScript(t, app, readCaller, fn+"; return 1;", nil)
 		if out["error_code"] != "insufficient_scope" {
 			t.Errorf("%s with phone:read: %v", fn, out)
@@ -1200,5 +1200,39 @@ func TestScriptCannotOutliveBriefPause(t *testing.T) {
 		if out := runTestScript(t, app, fullCaller, `click("OK");`, nil); out["ok"] != true {
 			t.Fatal(out)
 		}
+	}
+}
+
+func TestNotificationActionUnderControlLease(t *testing.T) {
+	var app *App
+	app, bridge := newScriptApp(t, func(req bridgeRequest) any {
+		if req.CallerID != fullCaller.ClientID || req.LeaseTTLMs == 0 {
+			t.Errorf("lost caller or lease: %v", req)
+		}
+		if lease := app.lease.snapshot(req.CallerID); lease == nil || !lease.InFlight {
+			t.Errorf("no active screen lease for %s", req.Action)
+		}
+		switch req.Action {
+		case "get_notifications":
+			return map[string]any{"notifications": []any{map[string]any{"actions": []any{
+				map[string]any{"action_key": "button", "title": "Open", "index": 1},
+			}}}}
+		case "notification_action":
+			if req.Params["action_key"] != "button" || len(req.Params) != 1 {
+				t.Errorf("unexpected button arguments: %v", req.Params)
+			}
+			return map[string]any{"outcome": outcomeUnknown, "error_code": "internal_error", "error": "uncertain"}
+		default:
+			t.Errorf("unexpected step: %s", req.Action)
+			return nil
+		}
+	})
+	out := runTestScript(t, app, fullCaller, `
+		var button = notifications().notifications[0].actions[0];
+		try { notificationAction({action_key:button.action_key}); } catch(e) {}
+		click("do not continue");
+	`, nil)
+	if out["outcome"] != outcomeUnknown || bridge.count("notification_action") != 1 || len(bridge.list()) != 2 {
+		t.Fatalf("script continued after unknown: %v %v", out, bridge.list())
 	}
 }

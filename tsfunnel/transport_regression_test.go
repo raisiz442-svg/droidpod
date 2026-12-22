@@ -195,9 +195,8 @@ func TestFunnelAccessChangesOnReusedConnection(t *testing.T) {
 	}
 }
 
-// Unlike the single-slot testTransport, allow many live connections and
-// model both TLS configurations with the same certificate and client.
-func transportByMode(t *testing.T, mode string, h http.Handler) (*http.Client, string, *transportStats) {
+// Unlike the single-slot testTransport, allow many live connections.
+func sharedTransport(t *testing.T, h http.Handler) (*http.Client, string, *transportStats) {
 	t.Helper()
 	seed := httptest.NewTLSServer(http.NotFoundHandler())
 	cert := seed.TLS.Certificates[0]
@@ -208,10 +207,7 @@ func transportByMode(t *testing.T, mode string, h http.Handler) (*http.Client, s
 	tr.Protocols.SetHTTP2(true)
 	client := &http.Client{Transport: tr, Timeout: 10 * time.Second}
 	getCert := func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &cert, nil }
-	cfg := &tls.Config{GetCertificate: getCert}
-	if mode == modeFunnel {
-		cfg = funnelTLSConfig(getCert)
-	}
+	cfg := publicTLSConfig(getCert)
 	ln, err := tls.Listen("tcp", "127.0.0.1:0", cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -230,7 +226,7 @@ func transportByMode(t *testing.T, mode string, h http.Handler) (*http.Client, s
 // HTTP/2 request must be refused promptly and can retry on the same socket.
 func TestFunnelHandlerLimitSharedAcrossProtocols(t *testing.T) {
 	release := make(chan struct{})
-	h2, base, stats := transportByMode(t, modeFunnel, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h2, base, stats := sharedTransport(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/hold" {
 			w.WriteHeader(204)
 			return
@@ -290,7 +286,7 @@ func TestFunnelHandlerLimitSharedAcrossProtocols(t *testing.T) {
 // a successful timing sample. Wait for server-side accounting to complete.
 func TestFunnelCertificateFailureTiming(t *testing.T) {
 	const delay = 2 * time.Millisecond
-	ln, err := tls.Listen("tcp", "127.0.0.1:0", funnelTLSConfig(func(hi *tls.ClientHelloInfo) (*tls.Certificate, error) {
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", publicTLSConfig(func(hi *tls.ClientHelloInfo) (*tls.Certificate, error) {
 		time.Sleep(delay)
 		return nil, errors.New("certificate unavailable")
 	}))
@@ -324,19 +320,32 @@ func TestFunnelCertificateFailureTiming(t *testing.T) {
 	}
 }
 
-// ListenTLS uses GetCertificate without Funnel's ALPN or timing callbacks.
-// A client that offers both protocols still gets one reusable TLS connection.
-func TestTailnetTLSKeepsHTTP1WithoutFunnelTimings(t *testing.T) {
-	client, base, stats := transportByMode(t, modeTailnet, http.NotFoundHandler())
-	for range 2 {
-		resp, err := client.Get(base)
-		if err != nil {
-			t.Fatal(err)
+// Input can reuse a TLS connection even while its screen response is open.
+func TestPublicTLSInputDuringScreenStream(t *testing.T) {
+	client, base, stats := sharedTransport(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/stream" {
+			w.(http.Flusher).Flush()
+			<-r.Context().Done()
+			return
 		}
-		checkTransportResponse(t, resp, 1, 404, "")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	client.Transport.(*http.Transport).MaxConnsPerHost = 1
+	stream, err := client.Post(base+"/stream", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
 	}
+	defer stream.Body.Close()
+	if stream.ProtoMajor != 2 {
+		t.Fatalf("screen stream used %v", stream.Proto)
+	}
+	reply, err := client.Post(base+"/input", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkTransportResponse(t, reply, 2, 204, "")
 	w := stats.take()
-	if w.ok != 1 || w.h1 != 2 || w.h2 != 0 || w.reused != 1 || w.helloMax != 0 || w.certMax != 0 || w.total <= 0 {
-		t.Fatalf("tailnet-only TLS: %+v", w)
+	if w.ok != 1 || w.h1 != 0 || w.h2 != 2 || w.reused != 1 || w.total <= 0 {
+		t.Fatalf("shared TLS: %+v", w)
 	}
 }

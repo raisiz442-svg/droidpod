@@ -27,6 +27,8 @@
     <string name="setup_step_notifications_action">Permitir notificaciones</string>
 
     <string name="setup_step_accessibility_title">Servicio de accesibilidad</string>
+    <string name="accessibility_unbound_title">Accesibilidad desconectada</string>
+    <string name="accessibility_unbound_desc">DroidPod está activado en los ajustes de accesibilidad, pero Android aún no lo ha conectado. Si el problema persiste, desactiva DroidPod y vuelve a activarlo allí.</string>
     <string name="setup_step_accessibility_desc">Permite que los agentes conectados lean la pantalla y hagan toques. Activa Accesibilidad de DroidPod.</string>
     <string name="setup_step_accessibility_action">Abrir ajustes de accesibilidad</string>
 
@@ -176,6 +178,13 @@
     <string name="guard_apps_refused">No se puede proteger: %1$s está en todas las pantallas</string>
     <string name="keep_screen_on_title">Mantener pantalla encendida al controlar</string>
     <string name="keep_screen_on_detail">Mantiene encendida una pantalla desbloqueada hasta 30 segundos después de cada acción de control. Leer no lo extiende. Pausar la libera de inmediato.</string>
+    <string name="settings_display_title">Pantalla</string>
+    <string name="black_screen_title">Pantalla negra AMOLED</string>
+    <string name="black_screen_start">Iniciar</string>
+    <string name="black_screen_detail">El control remoto continúa hasta que la pantalla se apague. Toca dos veces para salir. Pulsa dos veces Bajar volumen para pausar el acceso.</string>
+    <string name="black_screen_idle">DroidPod · En espera</string>
+    <string name="black_screen_hint">Toca dos veces para salir\nPulsa dos veces Bajar volumen para pausar</string>
+    <string name="black_screen_unavailable">No se pudo iniciar la pantalla negra. Comprueba que la accesibilidad de DroidPod esté activada y el acceso no esté en pausa.</string>
     <string name="overlay_title">Indicador de control</string>
     <string name="overlay_desc">Muestra un borde luminoso en la pantalla, una etiqueta de estado y un cursor que se desliza hasta cada toque y deslizamiento mientras un agente tiene el control. La entrada espera al cursor hasta 0,3 s.</string>
     <string name="overlay_controlling">%1$s tiene el control</string>
@@ -234,7 +243,12 @@
     <string name="dialog_revoke_client_title">¿Revocar %1$s?</string>
     <string name="dialog_revoke_client_message">Este cliente pierde el acceso de inmediato. Para volver a conectarlo, hay que aprobarlo con el código de emparejamiento.</string>
     <string name="dialog_revoke_all_title">¿Revocar todos los accesos?</string>
-    <string name="dialog_revoke_all_message">Todos los clientes conectados pierden el acceso de inmediato y se cierra la sesión en cualquier navegador recordado para aprobar scripts. Para volver a conectarse, cada cliente debe aprobarse con el código de emparejamiento.</string>
+    <string name="clients_passkeys">Llaves de acceso registradas: %1$d</string>
+    <string name="take_control_end">Control manual · Finalizar sesión privada</string>
+    <string name="take_control_confirm">¿Cerrar la vista remota y reanudar el acceso de agentes autorizados y webhooks? Los agentes podrán leer la pantalla actual.</string>
+    <string name="take_control_release">Finalizar sesión</string>
+    <string name="take_control_error">No se pudo finalizar la sesión. Revisa el servidor e inténtalo de nuevo.</string>
+    <string name="dialog_revoke_all_message">Se detendrán los scripts, se cerrarán todas las sesiones y se revocará el acceso de todos los clientes y llaves de acceso. Para volver a conectarte, usa el código de emparejamiento.</string>
     <string name="dialog_reset_tailscale_title">¿Restablecer el nodo de Tailscale?</string>
     <string name="dialog_reset_tailscale_message">Esto borra el estado local de inicio de sesión de Tailscale, cualquier clave de autenticación guardada y los certificados en caché, y luego reinicia Tailscale para iniciar sesión de nuevo.\n\nSe mantienen los permisos de Android, los clientes emparejados, los scripts guardados y la actividad reciente (usa Revocar todos para desconectar los clientes). Si este dispositivo ya aparece en la consola de administración de Tailscale, elimínalo allí primero o su nombre de host podría cambiar (por ejemplo, droidpod-1).</string>
     <string name="dialog_incoming_title">¿Aplicar la configuración de Tailscale?</string>
@@ -401,6 +415,7 @@
     <string name="activity_tool_open_app">Abrió una app</string>
     <string name="activity_tool_open_url">Abrió un enlace</string>
     <string name="activity_tool_release">Terminó de usar la pantalla</string>
+    <string name="activity_tool_notification_action">Pulsó un botón de notificación</string>
     <string name="activity_tool_reply_notification">Respondió a una notificación</string>
     <string name="activity_tool_read_list">Leyó una lista</string>
     <string name="activity_tool_run_script">Ejecutó un script</string>
@@ -540,6 +555,7 @@
     <string name="diag_note">La prueba conecta con el servicio HTTPS del propio teléfono. No confirma el acceso desde otras redes ni la autenticación MCP. Los recuentos TLS incluyen las pruebas. Copiar guarda el informe en el portapapeles. No se envía automáticamente.</string>
     <string name="diag_private">Las pruebas públicas están desactivadas en Solo Tailnet. Copiar guarda el informe en el portapapeles. No se envía automáticamente.</string>
     <string name="diag_local">%1$s · En pausa %2$s\nServicio activo %3$s\nInicio de tsfunnel %4$s\nRPC en escucha %5$s · Última RPC %6$s</string>
+    <string name="diag_rpc_slow">Última RPC lenta · %1$s · %2$s · %3$d ms · fase %4$s · raíces no disponibles %5$d · fuera de límite %6$d en total</string>
     <string name="diag_control">Control local · %1$s · %2$s\nÚltimo éxito %3$s</string>
     <string name="diag_listener">Servidor listo %1$s · Obteniendo certificado %2$s</string>
     <string name="diag_result">En este teléfono · %1$s\n%2$s · %3$s</string>
@@ -549,6 +565,10 @@
     <string name="diag_stats">Última conexión aceptada %1$s\nTLS correctas %2$d · Última %3$s\nFallos TLS %4$d · Último %5$s\nDe ellos, por tiempo agotado %6$d\nÚltima HTTP sin pruebas %7$s\nÚltima solicitud MCP %8$s</string>
     <string name="diag_history">Eventos recientes · Más recientes primero</string>
     <string name="diag_app_exit">Último cierre de la app · %1$s · %2$s</string>
+    <string name="diag_access">Accesibilidad · Activada en ajustes %1$s · Conectada %2$s</string>
+    <string name="diag_access_connected">Accesibilidad conectada</string>
+    <string name="diag_access_unbound">Servicio de accesibilidad desvinculado</string>
+    <string name="diag_access_destroyed">Servicio de accesibilidad finalizado</string>
     <string name="diag_app">Inicio de la app</string>
     <string name="diag_from">Versión anterior</string>
     <string name="diag_service_start">Inicio del servicio</string>

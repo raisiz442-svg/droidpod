@@ -80,6 +80,7 @@ type webhookRequest struct {
 }
 
 type webhookJob struct {
+	epoch  uint64
 	url    string
 	secret string
 	event  string
@@ -104,6 +105,7 @@ type webhookStatus struct {
 }
 
 type webhookSender struct {
+	take   *takeControl
 	client *http.Client
 	queue  chan webhookJob
 	start  sync.Once
@@ -381,6 +383,16 @@ func clipText(s string, max int) string {
 // a webhook that cannot be reached must not disturb anything else.
 func (s *webhookSender) deliver(ctx context.Context, job webhookJob) webhookResult {
 	res := webhookResult{Event: job.event, At: s.now().Unix()}
+	// Never deliver a job queued before an owner session after it ends.
+	// An already-started delivery must finish before the first owner frame.
+	if job.event == eventNotification && s.take != nil {
+		if !s.take.enter(job.epoch) {
+			s.countDropped()
+			res.Error = "owner_control"
+			return res
+		}
+		defer s.take.leave()
+	}
 	host := ""
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, job.url, bytes.NewReader(job.body))
 	if err == nil {
@@ -476,6 +488,7 @@ func (a *App) handleControlWebhook(w http.ResponseWriter, r *http.Request) {
 		writeControlJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method_not_allowed"})
 		return
 	}
+	epoch := a.take.epoch.Load()
 	var req webhookRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, webhookMaxRequest)).Decode(&req); err != nil {
 		writeControlJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "the request is not valid JSON"})
@@ -493,12 +506,12 @@ func (a *App) handleControlWebhook(w http.ResponseWriter, r *http.Request) {
 	}
 	// The kill switch stops phone content from leaving. A test carries none
 	// and is started by the person holding the phone, so it still goes out.
-	if req.Event == eventNotification && a.isPaused() {
+	if req.Event == eventNotification && (a.isPaused() || epoch&1 != 0 || epoch != a.take.epoch.Load()) {
 		a.webhooks.countDropped()
 		writeControlJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "paused"})
 		return
 	}
-	job := webhookJob{url: u.String(), secret: req.Secret, event: req.Event, body: body}
+	job := webhookJob{epoch: epoch, url: u.String(), secret: req.Secret, event: req.Event, body: body}
 
 	if req.Wait {
 		ctx, cancel := context.WithTimeout(r.Context(), webhookTimeout)

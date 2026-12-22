@@ -28,6 +28,8 @@
     <string name="setup_step_notifications_action">Allow Notifications</string>
 
     <string name="setup_step_accessibility_title">Accessibility service</string>
+    <string name="accessibility_unbound_title">Accessibility disconnected</string>
+    <string name="accessibility_unbound_desc">DroidPod is on in Accessibility settings, but Android has not connected it. If the problem persists, turn DroidPod off and back on there.</string>
     <string name="setup_step_accessibility_desc">Lets connected agents read the screen and perform taps. Turn on DroidPod Accessibility.</string>
     <string name="setup_step_accessibility_action">Open Accessibility Settings</string>
 
@@ -178,6 +180,13 @@
     <string name="guard_apps_refused">Can\'t be protected: %1$s is on every screen</string>
     <string name="keep_screen_on_title">Keep screen on while controlling</string>
     <string name="keep_screen_on_detail">Keeps an unlocked screen on for up to 30 seconds after each control action. Reading does not extend it. Pause releases it immediately.</string>
+    <string name="settings_display_title">Display</string>
+    <string name="black_screen_title">AMOLED black screen</string>
+    <string name="black_screen_start">Start</string>
+    <string name="black_screen_detail">Remote control continues until the screen sleeps. Double-tap to exit. Press Volume Down twice to pause access while the screen is black.</string>
+    <string name="black_screen_idle">DroidPod · Standby</string>
+    <string name="black_screen_hint">Double-tap to exit\nVolume Down twice to pause</string>
+    <string name="black_screen_unavailable">Could not start black screen. Check that DroidPod Accessibility is on and access is not paused.</string>
     <string name="overlay_title">Control indicator</string>
     <string name="overlay_desc">Shows a glowing screen border, a status label, and a cursor that glides to each tap and swipe while an agent is in control. Inputs wait up to 0.3 s for the cursor.</string>
     <string name="overlay_controlling">%1$s is controlling</string>
@@ -283,7 +292,12 @@
     <string name="dialog_revoke_client_title">Revoke %1$s?</string>
     <string name="dialog_revoke_client_message">This client loses access right away. To connect again, it has to be approved with the pairing code.</string>
     <string name="dialog_revoke_all_title">Revoke all access?</string>
-    <string name="dialog_revoke_all_message">Every connected client loses access right away, every browser signed in to the script approval pages is signed out, and running scripts stop. To connect again, a client has to be approved with the pairing code.</string>
+    <string name="clients_passkeys">Registered passkeys: %1$d</string>
+    <string name="take_control_end">Take Control · End private session</string>
+    <string name="take_control_confirm">End remote viewing and let authorized agents and webhooks resume? Agents can read the current screen once access resumes.</string>
+    <string name="take_control_release">End session</string>
+    <string name="take_control_error">Could not end the session. Check the server and try again.</string>
+    <string name="dialog_revoke_all_message">This stops running scripts, signs out all browsers, and revokes all clients and registered passkeys. Pair again with the phone code to reconnect.</string>
     <string name="dialog_reset_tailscale_title">Reset Tailscale node?</string>
     <string name="dialog_reset_tailscale_message">This clears local Tailscale sign-in state, any saved auth key, and cached certificates, then restarts Tailscale for a fresh sign-in.\n\nAndroid permissions, paired clients, saved scripts and recent activity stay saved (use Revoke All to disconnect clients). If this device already appears in the Tailscale admin console, remove it there first or its hostname may change (for example, droidpod-1).</string>
     <string name="dialog_incoming_title">Apply Tailscale settings?</string>
@@ -419,6 +433,7 @@
     <string name="activity_tool_open_app">Opened an app</string>
     <string name="activity_tool_open_url">Opened a link</string>
     <string name="activity_tool_release">Finished using the screen</string>
+    <string name="activity_tool_notification_action">Used a notification button</string>
     <string name="activity_tool_reply_notification">Replied to a notification</string>
     <string name="activity_tool_read_list">Read a list</string>
     <string name="activity_tool_run_script">Ran a script</string>
@@ -560,6 +575,7 @@
     <string name="diag_note">The check calls this phone’s own HTTPS service. It cannot confirm access from other networks or MCP sign-in. TLS counts include checks. Copy puts the report below on your clipboard. Nothing is sent automatically.</string>
     <string name="diag_private">Public checks are off in Tailnet Only. Copy puts the report below on your clipboard. Nothing is sent automatically.</string>
     <string name="diag_local">%1$s · Paused %2$s\nService running %3$s\ntsfunnel started %4$s\nRPC listening %5$s · Last RPC %6$s</string>
+    <string name="diag_rpc_slow">Last slow RPC · %1$s · %2$s · %3$d ms · phase %4$s · root unavailable %5$d · over budget %6$d total</string>
     <string name="diag_control">Local control · %1$s · %2$s\nLast success %3$s</string>
     <string name="diag_listener">Listener ready %1$s · Obtaining certificate %2$s</string>
     <string name="diag_result">On this phone · %1$s\n%2$s · %3$s</string>
@@ -569,6 +585,10 @@
     <string name="diag_stats">Last connection accepted %1$s\nTLS successes %2$d · Last %3$s\nTLS failures %4$d · Last %5$s\nOf those, timeouts %6$d\nLast HTTP excluding checks %7$s\nLast MCP request %8$s</string>
     <string name="diag_history">Recent events · Newest first</string>
     <string name="diag_app_exit">Last app exit · %1$s · %2$s</string>
+    <string name="diag_access">Accessibility · Enabled in settings %1$s · Connected %2$s</string>
+    <string name="diag_access_connected">Accessibility connected</string>
+    <string name="diag_access_unbound">Accessibility unbound</string>
+    <string name="diag_access_destroyed">Accessibility service destroyed</string>
     <string name="diag_app">App started</string>
     <string name="diag_from">Updated from</string>
     <string name="diag_service_start">Service started</string>

@@ -153,6 +153,7 @@ public class MainActivity extends Activity {
     private TextView statusDetail;
     private Button statusActionBtn;
     private MainUi.Action statusButtonAction;
+    private Button endTakeControl;
     private LinearLayout warningBanner;
     private TextView warningText;
     private Button warningActionBtn;
@@ -297,6 +298,13 @@ public class MainActivity extends Activity {
         });
 
         contentColumn.addView(buildTopBar());
+        endTakeControl = button(getString(R.string.take_control_end), false);
+        endTakeControl.setOnClickListener(v -> askDanger(new AlertDialog.Builder(this)
+                .setTitle(R.string.take_control_end)
+                .setMessage(R.string.take_control_confirm)
+                .setNegativeButton(R.string.action_cancel, null)
+                .setPositiveButton(R.string.take_control_release, (dialog, which) -> releaseTakeControl())));
+        contentColumn.addView(endTakeControl, topMargin(12));
 
         setupContainer = buildSetupView();
         homeContainer = buildHomeView();
@@ -855,7 +863,16 @@ public class MainActivity extends Activity {
         keepScreen.setContentDescription(keepTitle);
         keepScreen.setChecked(Prefs.keepScreenOn(this));
         keepScreen.setOnCheckedChangeListener((v, on) -> Prefs.setKeepScreenOn(this, on));
-        displayCard.addView(settingRow(keepTitle, keepDesc, keepScreen));
+        displayCard.addView(text(getString(R.string.settings_display_title), 16, TEXT, true));
+        displayCard.addView(settingRow(keepTitle, keepDesc, keepScreen), topMargin(14));
+        if (Build.VERSION.SDK_INT >= 33) {
+            addDivider(displayCard, 16);
+            TextView detail = text(getString(R.string.black_screen_detail), 12, TEXT_DIM, false);
+            detail.setLineSpacing(dp(2), 1f);
+            Button start = button(getString(R.string.black_screen_start), false);
+            start.setOnClickListener(v -> startBlackScreen());
+            displayCard.addView(settingRow(getString(R.string.black_screen_title), detail, start), topMargin(14));
+        }
         container.addView(displayCard, topMargin(14));
 
         // 2) Notification Webhook Card
@@ -1039,6 +1056,7 @@ public class MainActivity extends Activity {
 
         in.notifOk = notificationsAllowed();
         in.accessOk = PhoneAccessibilityService.instance != null;
+        in.accessUnbound = !in.accessOk && Boolean.TRUE.equals(AccessibilityMonitor.configured(this));
         in.listenerOk = NotificationBridgeService.instance != null;
         in.listenerGranted = NotificationBridgeService.isGranted(this);
         PowerManager pm = (PowerManager) getSystemService(POWER_SERVICE);
@@ -1074,6 +1092,7 @@ public class MainActivity extends Activity {
 
     /** Draws what {@link MainUi} worked out. */
     private void render(MainUi ui) {
+        endTakeControl.setVisibility(ui.st.takeBlocked || TakeControl.blocked(this) ? View.VISIBLE : View.GONE);
         setupContainer.setVisibility(ui.showFirstRunSetup ? View.VISIBLE : View.GONE);
         homeContainer.setVisibility(ui.activeTab == TAB_HOME && !ui.showFirstRunSetup ? View.VISIBLE : View.GONE);
         settingsContainer.setVisibility(ui.activeTab == TAB_SETTINGS ? View.VISIBLE : View.GONE);
@@ -1093,7 +1112,7 @@ public class MainActivity extends Activity {
                 getString(R.string.setup_step_notifications_action), true, this::requestNotifications, null, null);
         bindStep(setupSteps[1], ui.accessOk ? DONE : TODO, ui.activeSetupIdx == 1,
                 getString(R.string.setup_step_accessibility_title),
-                getString(R.string.setup_step_accessibility_desc),
+                getString(ui.accessUnbound ? R.string.accessibility_unbound_desc : R.string.setup_step_accessibility_desc),
                 getString(R.string.setup_step_accessibility_action), true,
                 () -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), null), null, null);
         bindStep(setupSteps[2], ui.listenerOk ? DONE : TODO, ui.activeSetupIdx == 2,
@@ -1229,7 +1248,7 @@ public class MainActivity extends Activity {
                 getString(R.string.action_allow), false, this::requestNotifications, null, null);
         bindStep(settingsSteps[1], ui.accessOk ? DONE : TODO, !ui.accessOk,
                 getString(R.string.setup_step_accessibility_title),
-                getString(R.string.checks_accessibility_desc),
+                getString(ui.accessUnbound ? R.string.accessibility_unbound_desc : R.string.checks_accessibility_desc),
                 getString(R.string.action_open_settings), false,
                 () -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), null), null, null);
         bindStep(settingsSteps[2], ui.listenerOk ? DONE : TODO, !ui.listenerOk,
@@ -1391,7 +1410,7 @@ public class MainActivity extends Activity {
 
     private String appVersionName() {
         String v = Updater.currentVersion(this);
-        return v.isEmpty() ? "0.12.0" : v;
+        return v.isEmpty() ? "0.13.0" : v;
     }
 
     // ---- Actions ----------------------------------------------------------
@@ -1447,6 +1466,19 @@ public class MainActivity extends Activity {
     private void openInstallPermission() {
         open(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, packageUri()),
                 new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri()));
+    }
+
+    private void startBlackScreen() {
+        PhoneAccessibilityService ax = PhoneAccessibilityService.instance;
+        if (ax == null || !ax.startBlackScreen()) {
+            Toast.makeText(this, R.string.black_screen_unavailable, Toast.LENGTH_LONG).show();
+            return;
+        }
+        // Return to the previous app. DroidPod's own UI must remain protected.
+        if (!moveTaskToBack(true)) {
+            ax.dismissBlackScreen(ax.blackScreen);
+            Toast.makeText(this, R.string.black_screen_unavailable, Toast.LENGTH_LONG).show();
+        }
     }
 
     private void setPaused(boolean pause) {
@@ -2411,6 +2443,22 @@ public class MainActivity extends Activity {
         }, "droidpod-pairing-unlock").start();
     }
 
+    private void releaseTakeControl() {
+        setEnabled(endTakeControl, false);
+        ControlClient.controlPool.execute(() -> {
+            try {
+                ControlClient.endTakeControl();
+            } catch (Exception e) {
+                runOnUiThread(() -> Toast.makeText(this, R.string.take_control_error, Toast.LENGTH_LONG).show());
+            }
+            ControlClient.pollControl(this);
+            runOnUiThread(() -> {
+                setEnabled(endTakeControl, true);
+                updateUi();
+            });
+        });
+    }
+
     private void confirmRevokeAll() {
         askDanger(new AlertDialog.Builder(this)
                 .setTitle(R.string.dialog_revoke_all_title)
@@ -2832,6 +2880,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        PhoneAccessibilityService.dismissBlackScreenNow();
         if (!BridgeState.get().serviceRunning) BridgeService.ensureStarted(this);
         BridgeService.refreshPowerAndDataState(this);
         BridgeService.refreshAlertNotification(this);

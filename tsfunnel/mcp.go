@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const serverVersion = "0.12.0"
+const serverVersion = "0.13.0"
 
 func textResult(id any, text string, isError bool) map[string]any {
 	result := map[string]any{
@@ -285,6 +285,18 @@ func (a *App) handleRPC(ctx context.Context, msg map[string]any) (answer map[str
 		if !hasCaller {
 			caller = rpcCaller{}
 		}
+		if a.take.blocked() || ctx.Value(takeDeniedKey{}) != nil {
+			if name == "phone_status" {
+				return textResult(id, `{"owner_control":true,"message":"Wait for the owner to return control, then read the screen again."}`, false)
+			}
+			return ownerBusy(id, spec.mutating)
+		}
+		if name == "phone_request_control" {
+			if err := validateToolArgsErr(name, args); err != nil {
+				return errorResult(id, true, err)
+			}
+			return a.requestTake(id, caller)
+		}
 		if spec.local {
 			return a.handleScriptTool(ctx, id, name, args, caller, hasCaller)
 		}
@@ -313,6 +325,9 @@ func (a *App) handleRPC(ctx context.Context, msg map[string]any) (answer map[str
 			noteScreenError(ctx, res)
 		}
 		if name == "phone_status" {
+			if hasCaller && a.take.waitingForOwner(caller.ClientID, a.now()) {
+				res = injectField(res, "take_control", "pending")
+			}
 			if a.lease != nil {
 				if snap := a.lease.snapshot(caller.ClientID); snap != nil {
 					res = injectScreenLease(res, snap)

@@ -967,18 +967,21 @@ public class GesturesAndKeysTest {
     @Test @Config(sdk = 32) public void theOneFocusedFieldOnScreenStandsInForMissingInputFocus() throws Exception {
         Node one = Node.of(APP, "EditText", 0, 0, 320, 100).edit().focus().text("abc");
         a.clear().app("Editor", one);
-        assertEquals(one.info, ReflectionHelpers.callInstanceMethod(a.service, "singleFocusedField"));
+        assertEquals(one.info, ReflectionHelpers.callInstanceMethod(a.service, "singleFocusedField",
+                ReflectionHelpers.ClassParameter.from(boolean.class, false)));
 
         // Two focused fields: which one a key would reach is unknown, so neither is picked.
         Node first = Node.of(APP, "EditText", 0, 0, 320, 100).edit().focus().text("one");
         Node second = Node.of(APP, "EditText", 0, 120, 320, 220).edit().focus().text("two");
         a.clear().app("Form", Node.of(APP, "FrameLayout", 0, 0, 320, 470).add(first, second));
-        assertNull(ReflectionHelpers.callInstanceMethod(a.service, "singleFocusedField"));
+        assertNull(ReflectionHelpers.callInstanceMethod(a.service, "singleFocusedField",
+                ReflectionHelpers.ClassParameter.from(boolean.class, false)));
 
         // An unfocused field is not a fallback for anything.
         Node unfocused = Node.of(APP, "EditText", 0, 0, 320, 100).edit().text("idle");
         a.clear().app("Editor", unfocused);
-        assertNull(ReflectionHelpers.callInstanceMethod(a.service, "singleFocusedField"));
+        assertNull(ReflectionHelpers.callInstanceMethod(a.service, "singleFocusedField",
+                ReflectionHelpers.ClassParameter.from(boolean.class, false)));
     }
 
     @Test @Config(sdk = 33) public void globalActionsQuickSettingsAndDismissNotifications() throws Exception {

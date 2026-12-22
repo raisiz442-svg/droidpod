@@ -57,7 +57,7 @@ final class Webhooks {
         if (url.isEmpty()) return false;
         String pkg = notification.optString("package", "");
         if (pkg.isEmpty() || BridgeService.PACKAGE.equals(pkg)) return false;
-        if (Prefs.isPaused(app)) return false;
+        if (Prefs.isPaused(app) || TakeControl.blocked(app)) return false;
         if (Prefs.sensitiveGuardEnabled(app) && Prefs.sensitiveApps(app).covers(pkg)) return false;
         if (!matchesPackageFilter(Prefs.webhookPackages(app), pkg)) return false;
         String secret = Prefs.webhookSecret(app);
@@ -65,7 +65,7 @@ final class Webhooks {
         webhookPool.execute(() -> {
             try {
                 // Both switches may have been flipped while this waited its turn.
-                if (Prefs.isPaused(app)) return;
+                if (Prefs.isPaused(app) || TakeControl.blocked(app)) return;
                 if (Prefs.sensitiveGuardEnabled(app) && Prefs.sensitiveApps(app).covers(pkg)) return;
                 notification.put("app", appLabel(app, pkg));
                 notification.put("title", clip(notification.optString("title", ""), WEBHOOK_MAX_TITLE));

@@ -59,7 +59,7 @@ func testTransport(t *testing.T, h http.Handler, h2 bool) (*http.Client, string,
 	tr.TLSClientConfig.ClientSessionCache = tls.NewLRUClientSessionCache(2)
 	client := &http.Client{Transport: tr, Timeout: 5 * time.Second}
 
-	cfg := funnelTLSConfig(func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	cfg := publicTLSConfig(func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 		// Keep the simulated certificate lookup above clock resolution.
 		time.Sleep(2 * time.Millisecond)
 		return &cert, nil

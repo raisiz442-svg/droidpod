@@ -27,6 +27,8 @@
     <string name="setup_step_notifications_action">允许通知</string>
 
     <string name="setup_step_accessibility_title">无障碍服务</string>
+    <string name="accessibility_unbound_title">无障碍服务已断开</string>
+    <string name="accessibility_unbound_desc">已在无障碍设置中开启 DroidPod，但 Android 尚未连接此服务。如果仍未连接，请在无障碍设置中关闭 DroidPod 后重新开启。</string>
     <string name="setup_step_accessibility_desc">让已连接的智能体读取屏幕并执行点按。请开启「DroidPod 无障碍」。</string>
     <string name="setup_step_accessibility_action">打开无障碍设置</string>
 
@@ -173,6 +175,13 @@
     <string name="guard_apps_refused">无法保护：%1$s 会出现在所有屏幕上</string>
     <string name="hardware_pause_title">按音量减键暂停</string>
     <string name="hardware_pause_desc">在 0.4 秒内连按两次音量减键即可暂停远程访问。音量仍会降低。此快捷方式会忽略其他按键，息屏时可能无法使用。</string>
+    <string name="settings_display_title">显示</string>
+    <string name="black_screen_title">AMOLED 黑屏</string>
+    <string name="black_screen_start">启动</string>
+    <string name="black_screen_detail">屏幕休眠前仍可远程操控。双击退出黑屏，连按两次音量减键可同时暂停远程访问。</string>
+    <string name="black_screen_idle">DroidPod · 待机中</string>
+    <string name="black_screen_hint">双击退出黑屏\n连按两次音量减键暂停访问</string>
+    <string name="black_screen_unavailable">无法启动黑屏。请检查 DroidPod 无障碍服务是否已开启，以及远程访问是否已暂停。</string>
     <string name="overlay_title">操控指示器</string>
     <string name="overlay_desc">智能体操控期间显示发光的屏幕边框、状态标签，以及滑向每次点按和滑动位置的光标。输入会等待光标最多 0.3 秒。</string>
     <string name="overlay_controlling">%1$s 正在操控</string>
@@ -273,7 +282,12 @@
     <string name="dialog_revoke_client_title">撤销 %1$s？</string>
     <string name="dialog_revoke_client_message">该客户端将立即失去访问权限。如需再次连接，必须使用配对码重新批准。</string>
     <string name="dialog_revoke_all_title">撤销所有访问权限？</string>
-    <string name="dialog_revoke_all_message">所有已连接的客户端将立即失去访问权限，登录脚本批准页面的所有浏览器都会被登出，正在运行的脚本会停止。如需再次连接，客户端必须使用配对码重新批准。</string>
+    <string name="clients_passkeys">已注册通行密钥：%1$d 个</string>
+    <string name="take_control_end">手动控制中 · 结束私密会话</string>
+    <string name="take_control_confirm">关闭远程画面并恢复已授权智能体和 Webhook 的访问权限？恢复后，智能体将能读取当前屏幕。</string>
+    <string name="take_control_release">结束会话</string>
+    <string name="take_control_error">无法结束会话。请检查服务器后重试。</string>
+    <string name="dialog_revoke_all_message">所有运行中的脚本将停止，所有浏览器将退出登录，所有客户端和已注册通行密钥的访问权限将被撤销。重新连接需使用配对码。</string>
     <string name="dialog_reset_tailscale_title">重置 Tailscale 节点？</string>
     <string name="dialog_reset_tailscale_message">这将清除本地 Tailscale 登录状态、已保存的授权密钥和缓存证书，并重启 Tailscale 以重新登录。\n\nAndroid 权限、已配对客户端、已保存的脚本和最近活动将保留（如需断开现有客户端，请使用「全部撤销」）。如果此设备已出现在 Tailscale 管理控制台中，请先将其移除，否则主机名可能会变更（例如 droidpod-1）。</string>
     <string name="dialog_incoming_title">应用 Tailscale 设置？</string>
@@ -398,6 +412,7 @@
     <string name="activity_tool_open_app">打开应用</string>
     <string name="activity_tool_open_url">打开链接</string>
     <string name="activity_tool_release">结束使用屏幕</string>
+    <string name="activity_tool_notification_action">执行通知操作</string>
     <string name="activity_tool_reply_notification">回复通知</string>
     <string name="activity_tool_read_list">读取列表</string>
     <string name="activity_tool_run_script">运行脚本</string>
@@ -535,6 +550,7 @@
     <string name="diag_note">检测会从本机访问自己的 HTTPS 服务，无法确认其他网络能否访问或 MCP 能否通过认证。TLS 统计包含自检。点击复制只会将下方报告放入剪贴板，不会自动发送。</string>
     <string name="diag_private">仅 Tailnet 模式下不检测公网连接。点击复制只会将下方报告放入剪贴板，不会自动发送。</string>
     <string name="diag_local">%1$s · 暂停 %2$s\n服务运行中 %3$s\ntsfunnel 启动 %4$s\nRPC 监听 %5$s · 上次 RPC %6$s</string>
+    <string name="diag_rpc_slow">上次慢 RPC · %1$s · %2$s · %3$d ms · 阶段 %4$s · 根节点不可用 %5$d · 累计超预算 %6$d 次</string>
     <string name="diag_control">本地控制 · %1$s · %2$s\n上次成功 %3$s</string>
     <string name="diag_listener">监听就绪 %1$s · 正在获取证书 %2$s</string>
     <string name="diag_result">本机检测 · %1$s\n%2$s · %3$s</string>
@@ -544,6 +560,10 @@
     <string name="diag_stats">上次接受连接 %1$s\nTLS 成功 %2$d 次 · 最近 %3$s\nTLS 失败 %4$d 次 · 最近 %5$s\n其中超时 %6$d 次\n上次 HTTP（不含自检）%7$s\n上次 MCP 请求 %8$s</string>
     <string name="diag_history">近期事件 · 最新在前</string>
     <string name="diag_app_exit">上次应用退出 · %1$s · %2$s</string>
+    <string name="diag_access">无障碍服务 · 设置中已开启 %1$s · 已连接 %2$s</string>
+    <string name="diag_access_connected">无障碍服务已连接</string>
+    <string name="diag_access_unbound">无障碍服务已解除绑定</string>
+    <string name="diag_access_destroyed">无障碍服务已销毁</string>
     <string name="diag_app">应用启动</string>
     <string name="diag_from">更新前版本</string>
     <string name="diag_service_start">服务启动</string>

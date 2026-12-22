@@ -129,6 +129,79 @@ yourself. With control access, unlock the phone and ask
 
 Once everything works, consider starring [DroidPod on GitHub](https://github.com/HyunSeob/droidpod) if you find it useful.
 
+### Take Control
+
+Use a personal browser on a separate device. Public Funnel works from Safari
+without installing an app on the iPhone. Tailnet Only requires a route to
+the tailnet. Android 9 and 10 also need local screen capture permission.
+The phone must be unlocked. Once you take control, your signed-in browser
+can see and operate DroidPod itself, including the pairing code and security
+settings, as well as apps and notifications protected from agents. Use only
+a browser you trust. Android still hides secure windows, including the
+DroidPod window on Android 11 and 12. Take Control cannot dismiss a lock
+screen or approve screen capture permission for you.
+
+Taking and returning control leave the phone's AMOLED black screen in place.
+On Android 13 the viewer waits until someone double-taps the phone to exit
+black screen mode. On Android 14 and later the viewer can show a single
+full-screen app while this mode is active. A keyboard or dialog can interrupt
+the picture.
+
+1. Before leaving home, approve the connection in your personal browser.
+   On the client approval form, select **Remember this browser** to sign in
+   as the owner at the same time. After Device Flow approval, choose **Set
+   up Take Control with a passkey**. You can also replace `/mcp` in the
+   phone’s HTTPS URL with `/take#setup`. If signed out, privately enter the
+   phone’s pairing code. Signing in directly on `/take` with a pairing code
+   or passkey keeps this browser signed in for up to 30 days.
+2. Choose **Save a passkey**. On a PC, choose to save on another device if
+   the browser offers it, then scan the system QR code with your iPhone.
+   A key saved only on the PC might not be available on the phone.
+   Test sign-in from Safari before leaving. Passkeys use the exact device
+   hostname. A hostname change can require a new registration.
+3. Open an agent invitation or bookmark `/take` on that same host. Sign in
+   with a passkey if needed, check the host and client, then choose **Take
+   control**. A link preview does nothing. Use the keyboard button to replace
+   the focused field’s text. Two fingers zoom or pan the viewer.
+4. Hide private information, including visible notifications, before confirming
+   return. Existing agents can see the current screen again after return.
+   Notifications posted during control are withheld from the notification
+   feed and webhook. Content left in an app may still be readable later.
+5. Closing the tab, losing the connection, pausing or restarting keeps agents
+   blocked. Reopen `/take` and reconnect explicitly. If a previous connection
+   is still active, wait 15 seconds. You can also end the session in the
+   DroidPod app. **Revoke All** invalidates all owner sessions and removes
+   passkey registrations on the phone. Use the pairing code for recovery.
+
+In Public Funnel mode the browser and phone try a direct WebRTC connection
+after the first screen arrives. They use Cloudflare STUN to learn their
+public addresses. STUN sees the public IPs and ports and carries no screen
+or input data. The authenticated browser receives the phone’s connection
+addresses, which can include local addresses. **P2P** appears when direct
+frames arrive. If the network prevents a direct connection, the existing
+HTTPS stream continues. Tailnet Only uses HTTPS throughout. The viewer
+never retries a tap whose outcome is uncertain.
+
+The controls move beside or below the phone to fit the entire screen.
+**End** or **Return** opens a confirmation showing the device address and, for
+an agent request, the agent name. You can cancel to keep control.
+
+The viewer sends taps independently of the screen stream. On Android 11 and
+later the phone can send a JPEG of just the rectangle containing the changes.
+Both HTTPS and WebRTC carry the JPEG as binary data. A browser tab opened
+before an update can still use the older text format. The accessibility
+capture interval limits updates to about three per second. A touch indicator
+shows where you tapped. Check the Android screen for the result before
+repeating a sensitive action, especially after a connection loss.
+
+**TS Direct** and **TS Relay** show the current Tailscale route when the phone
+can identify the active peer. This estimate refreshes every eight seconds.
+**P2P** indicates that WebRTC is carrying the screen and inputs. The time in
+milliseconds runs from sending the most recent input to processing its first
+corresponding screen update in the browser. The update may still show the
+previous image if the app is slow to react. The viewer keeps this measurement
+in memory only.
+
 ### If setup stalls
 
 - **“This client is not registered with DroidPod.”** The phone did not recognize the connector’s
@@ -170,6 +243,23 @@ Tailnet Only mode: it is not a device of your tailnet.
 
 The hostname still appears in public Certificate Transparency logs in both modes, because the certificate
 is a public one.
+
+### Accessibility disconnects
+
+If screen controls stop but notification replies still work, open **Settings → Network → Connection
+diagnostics** in DroidPod before restarting or changing settings. Compare the Accessibility setting
+and connection, the UTC times of connection, unbind and service destruction, and **Last app exit**.
+An unbind means Android disconnected the service. The app process can keep running. A process exit
+may be older than the incident, and Android may omit callbacks when ending a process.
+
+When the switch is on and the service remains disconnected for 15 seconds, the running bridge
+posts an alert if notifications are allowed. Reconnecting or switching the service off clears it.
+If the problem persists, switch DroidPod off and back on in Android Accessibility settings.
+DroidPod never changes the switch itself.
+
+On OxygenOS, if the clone chooser coincides with a disconnect, try opening the intended copy
+manually and leaving it open. Check the connection before resuming screen controls. This is a
+[reported workaround](https://github.com/HyunSeob/droidpod/issues/91). The trigger remains unconfirmed.
 
 ### Connection diagnostics
 
@@ -214,8 +304,8 @@ restart the node, change network mode or reset pairing.
 
 ### Diagnosing TLS delays
 
-Public Funnel offers HTTP/2 and HTTP/1.1. With HTTP/2 a client can keep the MCP event stream open and
-send commands on the same connection. Both network modes support HTTP/1.1 keep-alive. If you control
+Both network modes offer HTTP/2 and HTTP/1.1 keep-alive. With HTTP/2 a client can send commands
+on the same connection as an open MCP event stream or Take Control screen stream. If you control
 the client, use one HTTP client with a connection pool across calls. A new process per call loses the pool.
 
 With Android debugging available, reproduce the delay and look for the next 30-second summary.
@@ -234,9 +324,8 @@ adb logcat -s DroidPod:I | grep -F '[Transport] tls_ok='
   `failed` includes the `timeout` subset. Only errors reported as timeouts on the phone count toward
   `timeout`. A slow certificate lookup can end in another error even after the socket deadline.
   `failed_max_ms` measures the longest failed attempt.
-- In Public Funnel mode, `hello_max_ms` measures time from acceptance to processing ClientHello,
+- `hello_max_ms` measures time from acceptance to processing ClientHello,
   and `cert_max_ms` measures the certificate lookup. These maxima may come from different connections.
-  Tailnet Only leaves both fields at zero.
 
 Compare these timings with the client's TLS timing. The phone cannot measure delays before it accepts
 a connection. A client can time out before the phone sees an attempt at all.

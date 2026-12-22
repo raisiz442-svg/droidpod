@@ -114,6 +114,8 @@ final class ControlClient {
                 bs.clientNames = names.toString();
                 bs.clientCount = st.optInt("client_count", list.size());
                 bs.ownerSessionCount = st.optInt("owner_session_count", 0);
+                bs.passkeyCount = st.optInt("passkey_count", 0);
+                bs.takeBlocked = st.optBoolean("take_blocked", false);
                 bs.pairingFailures = pairing == null ? 0 : pairing.optInt("failures", 0);
                 bs.pairingLockedUntilElapsed = lockedForMs > 0 ? SystemClock.elapsedRealtime() + lockedForMs : 0L;
                 bs.scriptPolicy = st.optString("script_policy", "");
@@ -154,6 +156,7 @@ final class ControlClient {
                 }
                 bs.clientCount = -1;
                 bs.ownerSessionCount = -1;
+                bs.passkeyCount = 0;
                 bs.clientNames = "";
                 bs.connectedClients = Collections.emptyList();
                 bs.scriptPolicy = "";
@@ -177,11 +180,14 @@ final class ControlClient {
      * @return true if the client was revoked, false if it was already gone
      */
     public static boolean revokeClient(Context ctx, String clientId) throws Exception {
+        TakeControl.freeze();
+        NotificationBridgeService.clearActions(clientId);
         JSONObject res;
         try {
             res = controlCall("POST", "/control/revoke", new JSONObject().put("client_id", clientId), 4000);
         } finally {
             // Whatever the answer: tsfunnel also cuts a client off when it cannot write that down.
+            NotificationBridgeService.clearActions(clientId);
             Updater.cancelAgentUpdate(clientId);
             FileTransferStore.shared().clearClient(clientId);
         }
@@ -248,10 +254,13 @@ final class ControlClient {
      * @return how many connected clients lost access
      */
     public static int revokeAll(Context ctx) throws Exception {
+        TakeControl.freeze();
+        NotificationBridgeService.clearActions(null);
         JSONObject res;
         try {
             res = control("POST", "/control/revoke_all", new JSONObject());
         } finally {
+            NotificationBridgeService.clearActions(null);
             Updater.cancelAgentUpdate(null);
             FileTransferStore.shared().clear();
         }
@@ -261,6 +270,7 @@ final class ControlClient {
         BridgeState.update(bs -> {
             bs.clientCount = 0;
             bs.ownerSessionCount = 0;
+            bs.passkeyCount = 0;
             bs.clientNames = "";
             bs.connectedClients = Collections.emptyList();
         });
@@ -269,6 +279,16 @@ final class ControlClient {
         if (ctx != null) LegacyScreenCapture.release(ctx);
         PhoneAccessibilityService.clearScreenshotsNow();
         return res.optInt("revoked_clients", 0);
+    }
+
+    /** Explicit local recovery. Go drops the viewer and calls back through take_end. */
+    static void endTakeControl() throws Exception {
+        TakeControl.freeze();
+        JSONObject res = controlCall("POST", "/control/take-end", new JSONObject(), 15000);
+        if (res.optInt("http_status") != 200 || !res.optBoolean("ok")) {
+            throw new IOException("Could not end Take Control.");
+        }
+        BridgeState.update(bs -> bs.takeBlocked = false);
     }
 
     static int stopRunningScripts() throws Exception {

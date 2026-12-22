@@ -20,33 +20,34 @@ type toolSpec struct {
 	action   string
 	mutating bool
 	screen   screenUse
-	// local tools run in tsfunnel (the script tools) instead of being one
-	// phone action. Their steps are checked one by one, so they are listed
-	// for read-only tokens too.
+	// Local tools run in tsfunnel. Script steps check their own scopes.
+	// An invitation requires control scope but sends no input.
 	local bool
 }
 
 var toolActions = map[string]toolSpec{
-	"phone_status":             {"status", false, screenNone, false},
-	"phone_get_tree":           {"get_tree", false, screenRead, false},
-	"phone_screenshot":         {"screenshot", false, screenRead, false},
-	"phone_wait":               {"wait", false, screenRead, false},
-	"phone_list_apps":          {"list_apps", false, screenNone, false},
-	"phone_notifications":      {"get_notifications", false, screenNone, false},
-	"phone_click":              {"click", true, screenControl, false},
-	"phone_clipboard":          {"clipboard", true, screenControl, false},
-	"phone_files":              {"files", true, screenNone, false},
-	"phone_type":               {"type", true, screenControl, false},
-	"phone_scroll":             {"scroll", true, screenControl, false},
-	"phone_drag":               {"drag", true, screenControl, false},
-	"phone_pinch":              {"pinch", true, screenControl, false},
-	"phone_key":                {"key", true, screenControl, false},
-	"phone_global_action":      {"global_action", true, screenControl, false},
-	"phone_open_app":           {"open_app", true, screenControl, false},
-	"phone_open_url":           {"open_url", true, screenControl, false},
-	"phone_release":            {"release", false, screenNone, false},
-	"phone_reply_notification": {"reply_notification", true, screenNone, false},
-	"phone_read_list":          {"read_list", true, screenControl, false},
+	"phone_request_control":     {"", true, screenNone, true},
+	"phone_status":              {"status", false, screenNone, false},
+	"phone_get_tree":            {"get_tree", false, screenRead, false},
+	"phone_screenshot":          {"screenshot", false, screenRead, false},
+	"phone_wait":                {"wait", false, screenRead, false},
+	"phone_list_apps":           {"list_apps", false, screenNone, false},
+	"phone_notifications":       {"get_notifications", false, screenNone, false},
+	"phone_click":               {"click", true, screenControl, false},
+	"phone_clipboard":           {"clipboard", true, screenControl, false},
+	"phone_files":               {"files", true, screenNone, false},
+	"phone_type":                {"type", true, screenControl, false},
+	"phone_scroll":              {"scroll", true, screenControl, false},
+	"phone_drag":                {"drag", true, screenControl, false},
+	"phone_pinch":               {"pinch", true, screenControl, false},
+	"phone_key":                 {"key", true, screenControl, false},
+	"phone_global_action":       {"global_action", true, screenControl, false},
+	"phone_open_app":            {"open_app", true, screenControl, false},
+	"phone_open_url":            {"open_url", true, screenControl, false},
+	"phone_release":             {"release", false, screenNone, false},
+	"phone_notification_action": {"notification_action", true, screenControl, false},
+	"phone_reply_notification":  {"reply_notification", true, screenNone, false},
+	"phone_read_list":           {"read_list", true, screenControl, false},
 	// Touches no screen itself, but ends with a restart: whoever is using the
 	// phone holds the lease and keeps others from pulling it away.
 	"phone_update":     {"update", true, screenControl, false},
@@ -188,8 +189,13 @@ func inputTargetProp() map[string]any {
 
 var mcpTools = []map[string]any{
 	{
+		"name":        "phone_request_control",
+		"description": "Ask the owner to take control of this phone for a manual step. Share the returned URL, stop operating, and wait for explicit return. The URL alone grants no access. Check phone_status and observe afresh before continuing.",
+		"inputSchema": schema(nil, map[string]any{}),
+	},
+	{
 		"name":        "phone_status",
-		"description": "Phone & service state (screen/lock/IME/foreground/windows/issues/guard/lease/scripts/last_actions). Check last_actions after `unknown` before retrying. " + connectionHelp,
+		"description": "During Take Control, only owner_control is reported. Otherwise phone & service state (screen/lock/IME/foreground/windows/issues/guard/lease/scripts/last_actions). Check last_actions after `unknown` before retrying. " + connectionHelp,
 		"inputSchema": schema(nil, map[string]any{}),
 	},
 	{
@@ -432,11 +438,18 @@ var mcpTools = []map[string]any{
 	},
 	{
 		"name":        "phone_notifications",
-		"description": "Recent notifications (works screen-off; omits Sensitive App Guard apps). Replyable items carry reply_key.",
+		"description": "Recent notifications (works screen-off; omits Sensitive App Guard apps). Replyable items carry reply_key. Active items can offer actions[] with title, index and a single-use action_key for phone_notification_action.",
 		"inputSchema": schema(nil, map[string]any{
 			"package_filter": prop("string", ""),
 			"limit":          bounded(1, 100, 30, ""),
 			"only_replyable": withDefault(prop("boolean", ""), false),
+		}),
+	},
+	{
+		"name":        "phone_notification_action",
+		"description": "Send one authorized notification button without opening the shade. May open an app. Requires phone:control, the screen lease, accessibility and an unlocked, lit screen. sent means dispatched, not app success. On stale keys re-read and verify. On unknown check last_actions and app state before any new action.",
+		"inputSchema": schema([]string{"action_key"}, map[string]any{
+			"action_key": nonblank("Copy the chosen button's single-use action_key from this client's phone_notifications. Repeat the same key only to check an earlier attempt."),
 		}),
 	},
 	{
@@ -473,7 +486,7 @@ var mcpTools = []map[string]any{
 	},
 	{
 		"name":        "phone_script",
-		"description": "Run sync JS (ES5.1+, no async) in one call; `return` sets result. Globals: status, read (unwrapped JSON nodes[].node_id), find, readField, click, type (selector in target), scroll, drag, pinch, key, wait (return_tree:false; throws wait_timeout), globalAction, openApp, openUrl, apps, notifications, replyNotification, readList, sleep, log/console.log, output, args. Pass settle:\"fast\"|\"none\" for faster steps. Non-fatal errors throw catchable Error; timeout, pause, unknown outcome, owner stop, and guards abort immediately. `outcome` tracks inputs only (not_sent on read-only success). On approval_url, share link and retry with approval_id. Use plain JS options. Stop if a target value is undefined.",
+		"description": "Run sync JS (ES5.1+, no async) in one call; `return` sets result. Globals: status, read (unwrapped JSON nodes[].node_id), find, readField, click, type (selector in target), scroll, drag, pinch, key, wait (return_tree:false; throws wait_timeout), globalAction, openApp, openUrl, apps, notifications, notificationAction, replyNotification, readList, sleep, log/console.log, output, args. Pass settle:\"fast\"|\"none\" for faster steps. Non-fatal errors throw catchable Error; timeout, pause, unknown outcome, owner stop, and guards abort immediately. `outcome` tracks inputs only (not_sent on read-only success). On approval_url, share link and retry with approval_id. Use plain JS options. Stop if a target value is undefined.",
 		"inputSchema": schema([]string{"code"}, map[string]any{
 			"code":        scriptCodeProp,
 			"args":        scriptArgsProp,

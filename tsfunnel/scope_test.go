@@ -71,20 +71,22 @@ func TestReadOnlyScopeCannotControl(t *testing.T) {
 	}
 
 	args := map[string]map[string]any{
-		"phone_click":              {"node_id": "n1"},
-		"phone_clipboard":          {"action": "read"},
-		"phone_files":              {"action": "copy", "source": "file_example", "destination": "gallery"},
-		"phone_type":               {"text": "hello"},
-		"phone_scroll":             {"direction": "down"},
-		"phone_drag":               {"x1": 10, "y1": 20, "x2": 100, "y2": 200},
-		"phone_pinch":              {"scale": 2.0},
-		"phone_key":                {"key": "enter"},
-		"phone_global_action":      {"action": "home"},
-		"phone_open_app":           {"package": "com.example"},
-		"phone_open_url":           {"url": "https://example.com"},
-		"phone_reply_notification": {"key": "k", "text": "ok"},
-		"phone_read_list":          {"direction": "down"},
-		"phone_update":             {},
+		"phone_click":               {"node_id": "n1"},
+		"phone_clipboard":           {"action": "read"},
+		"phone_files":               {"action": "copy", "source": "file_example", "destination": "gallery"},
+		"phone_type":                {"text": "hello"},
+		"phone_scroll":              {"direction": "down"},
+		"phone_drag":                {"x1": 10, "y1": 20, "x2": 100, "y2": 200},
+		"phone_pinch":               {"scale": 2.0},
+		"phone_key":                 {"key": "enter"},
+		"phone_global_action":       {"action": "home"},
+		"phone_open_app":            {"package": "com.example"},
+		"phone_open_url":            {"url": "https://example.com"},
+		"phone_notification_action": {"action_key": "k"},
+		"phone_reply_notification":  {"key": "k", "text": "ok"},
+		"phone_read_list":           {"direction": "down"},
+		"phone_update":              {},
+		"phone_request_control":     {},
 	}
 	for name, spec := range toolActions {
 		if !spec.mutating {

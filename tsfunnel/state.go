@@ -31,6 +31,11 @@ type PersistedState struct {
 	// OwnerSessions are the owner's browser sessions for /approve, filed under
 	// tokenHash of the cookie value. The cookie itself is never stored.
 	OwnerSessions map[string]OwnerSessionRecord `json:"owner_sessions,omitempty"`
+	// Only the public half of owner passkeys is kept here. Pending
+	// challenges live only in memory and do not survive a restart.
+	Passkeys *passkeyOwner `json:"passkeys,omitempty"`
+	// Losing the connection to the owner must never restore agent access.
+	TakeBlocked bool `json:"take_blocked,omitempty"`
 }
 
 type OAuthClient struct {

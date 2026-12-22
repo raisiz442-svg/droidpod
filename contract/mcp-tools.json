@@ -4,7 +4,16 @@
   "result": {
     "tools": [
       {
-        "description": "Phone & service state (screen/lock/IME/foreground/windows/issues/guard/lease/scripts/last_actions). Check last_actions after `unknown` before retrying. If reconnection keeps failing, ask the user to open Settings → Network → Connection diagnostics in DroidPod before restarting. Suggest “Check Public Funnel” if available. They can review the report, tap “Copy diagnostics” and paste what they choose.",
+        "description": "Ask the owner to take control of this phone for a manual step. Share the returned URL, stop operating, and wait for explicit return. The URL alone grants no access. Check phone_status and observe afresh before continuing.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {},
+          "type": "object"
+        },
+        "name": "phone_request_control"
+      },
+      {
+        "description": "During Take Control, only owner_control is reported. Otherwise phone & service state (screen/lock/IME/foreground/windows/issues/guard/lease/scripts/last_actions). Check last_actions after `unknown` before retrying. If reconnection keeps failing, ask the user to open Settings → Network → Connection diagnostics in DroidPod before restarting. Suggest “Check Public Funnel” if available. They can review the report, tap “Copy diagnostics” and paste what they choose.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {},
@@ -3032,7 +3041,7 @@
         "name": "phone_release"
       },
       {
-        "description": "Recent notifications (works screen-off; omits Sensitive App Guard apps). Replyable items carry reply_key.",
+        "description": "Recent notifications (works screen-off; omits Sensitive App Guard apps). Replyable items carry reply_key. Active items can offer actions[] with title, index and a single-use action_key for phone_notification_action.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {
@@ -3053,6 +3062,25 @@
           "type": "object"
         },
         "name": "phone_notifications"
+      },
+      {
+        "description": "Send one authorized notification button without opening the shade. May open an app. Requires phone:control, the screen lease, accessibility and an unlocked, lit screen. sent means dispatched, not app success. On stale keys re-read and verify. On unknown check last_actions and app state before any new action.",
+        "inputSchema": {
+          "additionalProperties": false,
+          "properties": {
+            "action_key": {
+              "description": "Copy the chosen button's single-use action_key from this client's phone_notifications. Repeat the same key only to check an earlier attempt.",
+              "minLength": 1,
+              "pattern": "[^\\x00-\\x20\\x85   -‍\u2028\u2029  ⁠　﻿]",
+              "type": "string"
+            }
+          },
+          "required": [
+            "action_key"
+          ],
+          "type": "object"
+        },
+        "name": "phone_notification_action"
       },
       {
         "description": "Inline reply via reply_key without opening the app. Pass a unique operation_id for idempotent retries (reusing for another message -> operation_id_conflict). Refuses notification_changed, notification_gone, duplicate_suspected.",
@@ -3367,7 +3395,7 @@
         "name": "phone_update"
       },
       {
-        "description": "Run sync JS (ES5.1+, no async) in one call; `return` sets result. Globals: status, read (unwrapped JSON nodes[].node_id), find, readField, click, type (selector in target), scroll, drag, pinch, key, wait (return_tree:false; throws wait_timeout), globalAction, openApp, openUrl, apps, notifications, replyNotification, readList, sleep, log/console.log, output, args. Pass settle:\"fast\"|\"none\" for faster steps. Non-fatal errors throw catchable Error; timeout, pause, unknown outcome, owner stop, and guards abort immediately. `outcome` tracks inputs only (not_sent on read-only success). On approval_url, share link and retry with approval_id. Use plain JS options. Stop if a target value is undefined.",
+        "description": "Run sync JS (ES5.1+, no async) in one call; `return` sets result. Globals: status, read (unwrapped JSON nodes[].node_id), find, readField, click, type (selector in target), scroll, drag, pinch, key, wait (return_tree:false; throws wait_timeout), globalAction, openApp, openUrl, apps, notifications, notificationAction, replyNotification, readList, sleep, log/console.log, output, args. Pass settle:\"fast\"|\"none\" for faster steps. Non-fatal errors throw catchable Error; timeout, pause, unknown outcome, owner stop, and guards abort immediately. `outcome` tracks inputs only (not_sent on read-only success). On approval_url, share link and retry with approval_id. Use plain JS options. Stop if a target value is undefined.",
         "inputSchema": {
           "additionalProperties": false,
           "properties": {

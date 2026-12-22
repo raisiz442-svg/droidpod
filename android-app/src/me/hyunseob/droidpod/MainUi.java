@@ -95,6 +95,7 @@ final class MainUi {
         boolean paused;
         boolean notifOk;
         boolean accessOk;
+        boolean accessUnbound;
         boolean listenerOk;
         /** Access is granted in system settings, whether or not Android has connected the listener. */
         boolean listenerGranted;
@@ -145,6 +146,7 @@ final class MainUi {
     boolean paused;
     boolean notifOk;
     boolean accessOk;
+    boolean accessUnbound;
     boolean listenerOk;
     boolean listenerGranted;
     boolean batteryOk;
@@ -288,6 +290,7 @@ final class MainUi {
         ui.paused = paused;
         ui.notifOk = notifOk;
         ui.accessOk = accessOk;
+        ui.accessUnbound = !accessOk && in.accessUnbound;
         ui.listenerOk = listenerOk;
         ui.listenerGranted = listenerGranted;
         ui.batteryOk = batteryOk;
@@ -348,7 +351,7 @@ final class MainUi {
         // First-Run Setup focus step
         ui.activeSetupIdx = (manualSetupStep >= 0 && manualSetupStep < 5 && !flags[manualSetupStep])
                 ? manualSetupStep : firstTodo;
-        ui.needRestricted = in.sdk >= 33 && (!accessOk || (!listenerOk && !listenerGranted));
+        ui.needRestricted = in.sdk >= 33 && ((!accessOk && !ui.accessUnbound) || (!listenerOk && !listenerGranted));
 
         // ---- Home Hero Banner
         int clients = st.clientCount;
@@ -424,7 +427,8 @@ final class MainUi {
         List<MissingCheck> missing = new ArrayList<>();
         if (!accessOk) {
             missing.add(new MissingCheck("accessibility",
-                    s.get(UiStrings.Key.SETUP_STEP_ACCESSIBILITY_TITLE),
+                    s.get(ui.accessUnbound ? UiStrings.Key.ACCESSIBILITY_UNBOUND_TITLE
+                            : UiStrings.Key.SETUP_STEP_ACCESSIBILITY_TITLE),
                     s.get(UiStrings.Key.ACTION_OPEN),
                     new Action(Act.OPEN_ACCESSIBILITY)));
         }
@@ -519,7 +523,10 @@ final class MainUi {
             ui.clientsText = ui.clientsText + "\n"
                     + s.get(UiStrings.Key.CLIENTS_OWNER_SESSIONS, st.ownerSessionCount);
         }
-        ui.canRevoke = clients > 0 || st.ownerSessionCount > 0;
+        if (st.passkeyCount > 0) {
+            ui.clientsText += "\n" + s.get(UiStrings.Key.CLIENTS_PASSKEYS, st.passkeyCount);
+        }
+        ui.canRevoke = clients > 0 || st.ownerSessionCount > 0 || st.passkeyCount > 0;
         ui.st = st;
         ui.clientList = clientList;
         ui.guardOn = in.guardOn;

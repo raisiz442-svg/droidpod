@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#141619">
+<title>{{.T "take_claim"}} · DroidPod</title>
+<link rel="icon" href="/favicon.svg">
+<link rel="stylesheet" href="/take/assets/take.css?v={{.CSSVersion}}">
+<script type="module" src="/take/assets/take.js?v={{.JSVersion}}"></script>
+</head>
+<body data-labels="{{.Labels}}">
+<main id="gate">
+  <header><img src="/icon.png" width="46" height="46" alt=""><div><strong>DroidPod</strong><div class="host"></div></div></header>
+  <h1 id="heading">{{.T "take_claim"}}</h1>
+  <noscript>{{.T "take_script"}}</noscript>
+  <p id="notice" role="status">{{.T "take_connecting"}}</p>
+  <div id="login" hidden>
+    <p>{{.T "take_private"}}</p>
+    <button id="signin" class="primary">{{.T "take_signin"}}</button>
+    <details><summary>{{.T "take_use_code"}}</summary>
+      <form id="pair" autocomplete="off">
+        <label for="code">{{.T "pairing_code_hint"}}</label>
+        <input type="text" id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" placeholder="000 000" required>
+        <button type="submit">{{.T "owner_btn_sign_in"}}</button>
+      </form>
+    </details>
+  </div>
+  <div id="ready" hidden>
+    <div id="start">
+      <div id="request" hidden><span>{{.T "label_client"}}</span> <bdi id="client"></bdi></div>
+      <p>{{.T "take_privacy"}}</p>
+      <button id="claim" class="primary">{{.T "take_claim"}}</button>
+    </div>
+    <details id="setup"><summary id="setupTitle">{{.T "take_setup"}}</summary>
+      <p>{{.T "take_pc"}}</p>
+      <button id="register">{{.T "take_register"}}</button>
+    </details>
+  </div>
+  <button id="retry" hidden>{{.T "take_again"}}</button>
+  <a id="direct" href="/take" hidden>{{.T "take_direct"}}</a>
+</main>
+<main id="viewer" hidden>
+  <div id="area">
+    <div id="workspace">
+      <div id="stage">
+        <span id="touch" aria-hidden="true"></span>
+        <canvas id="screen" role="img" aria-label="{{.T "take_screen"}}" hidden></canvas>
+        <p id="warning" role="alert" hidden></p>
+      </div>
+      <div id="tools">
+        <div id="linkStats">
+          <img src="/icon.png" width="30" height="30" alt="DroidPod">
+          <span id="status" role="status"></span>
+          <span id="peer" hidden></span>
+          <span id="latency" title="{{.T "take_latency"}}" hidden></span>
+        </div>
+        <button id="release" aria-haspopup="dialog" aria-controls="confirm">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5M10 12h11m-5-5 5 5-5 5"/></svg>
+          <span id="releaseLabel"></span>
+        </button>
+        <div id="nav">
+          <button data-action="back" aria-label="{{.T "take_back"}}" title="{{.T "take_back"}}"><svg viewBox="0 0 24 24"><path d="M18 4 5 12l13 8Z"/></svg></button>
+          <button data-action="home" aria-label="{{.T "take_home"}}" title="{{.T "take_home"}}"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/></svg></button>
+          <button data-action="recents" aria-label="{{.T "take_recents"}}" title="{{.T "take_recents"}}"><svg viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg></button>
+          <button id="zoom" aria-label="{{.T "take_zoom"}}" title="{{.T "take_zoom"}}">1×</button>
+          <button id="keyboard" aria-label="{{.T "take_keyboard"}}" title="{{.T "take_keyboard"}}" aria-expanded="false" aria-controls="editor"><svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="2"/><path d="M5 9h.1M9 9h.1M13 9h.1M17 9h.1M7 12h.1M11 12h.1M15 12h.1M8 15h8"/></svg></button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="editor" hidden>
+    <label for="draft">{{.T "take_text"}}</label>
+    <div><textarea id="draft" rows="2" maxlength="4096" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+    <button id="send">{{.T "take_send"}}</button></div>
+  </div>
+</main>
+<dialog id="confirm" aria-labelledby="return" aria-describedby="check">
+  <div class="host"></div>
+  <p id="check"></p>
+  <button id="return" class="primary"></button>
+  <button id="cancel">{{.T "take_cancel"}}</button>
+</dialog>
+</body>
+</html>

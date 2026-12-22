@@ -227,6 +227,14 @@ final class MainUiTest {
         Check.that(!MainUi.of(in).needRestricted, "before Android 13 there is no restricted-settings help");
 
         in = inputs(bs -> bs.funnelReady = true);
+        in.accessOk = false;
+        in.accessUnbound = true;
+        ui = MainUi.of(in);
+        Check.eq("Accessibility disconnected", ui.missingChecks.get(0).label, "distinguish a lost connection");
+        Check.eq(MainUi.Act.OPEN_ACCESSIBILITY, ui.missingChecks.get(0).run.act, "owner can check the switch");
+        Check.that(!ui.needRestricted, "no restricted-settings hint for an enabled service");
+
+        in = inputs(bs -> bs.funnelReady = true);
         in.listenerOk = false;
         in.listenerGranted = true;
         ui = MainUi.of(in);
@@ -385,7 +393,7 @@ final class MainUiTest {
         Check.eq("메모리 부족으로 Android가 DroidPod를 중지했습니다. 배터리 사용을 제한 없음으로 유지하세요.",
                 MainUi.of(bgIn).warningText, "Korean UI localizes standard background-kill notice");
         Check.eq(BridgeState.BG_KILL_LOW_MEMORY,
-                StatusIssues.collect(bgIn.st, true, true, true, true, true, NOW).get(0).userAction,
+                StatusIssues.collect(bgIn.st, true, true, true, true, true, true, NOW).get(0).userAction,
                 "phone_status issue keeps English text regardless of UI locale");
 
         Alerts.Alert alert = Alerts.pick(BridgeState.update(bs -> {

@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 )
 
@@ -106,6 +109,53 @@ func (a *App) callPhoneRPCWithMeta(ctx context.Context, action string, params ma
 	return a.callPhoneRPCBudget(ctx, action, params, caller, leaseTTLMs, phoneBudgetFor(action))
 }
 
+var knownRPCActions = map[string]bool{
+	"status": true, "get_tree": true, "find": true, "screenshot": true, "wait": true,
+	"click": true, "type": true, "clipboard": true, "scroll": true, "drag": true,
+	"pinch": true, "key": true, "global_action": true, "open_app": true, "open_url": true,
+	"list_apps": true, "get_notifications": true, "reply_notification": true, "notification_action": true, "read_list": true,
+	"files": true, "release": true, "update": true, "pairing_code": true,
+	"take_begin": true, "take_frame": true, "take_input": true, "take_end": true,
+}
+
+func safeRPCAction(action string) string {
+	if knownRPCActions[action] {
+		return action
+	}
+	return "other"
+}
+
+type rpcTransportTrace struct {
+	start       time.Time
+	connMs      atomic.Int64
+	wroteMs     atomic.Int64
+	firstByteMs atomic.Int64
+}
+
+func newRPCTransportTrace(ctx context.Context) (context.Context, *rpcTransportTrace) {
+	t := &rpcTransportTrace{start: time.Now()}
+	t.connMs.Store(-1)
+	t.wroteMs.Store(-1)
+	t.firstByteMs.Store(-1)
+	trace := &httptrace.ClientTrace{
+		GetConn: func(string) {
+			t.connMs.Store(-1)
+			t.wroteMs.Store(-1)
+			t.firstByteMs.Store(-1)
+		},
+		GotConn: func(httptrace.GotConnInfo) {
+			t.connMs.Store(time.Since(t.start).Milliseconds())
+		},
+		WroteRequest: func(httptrace.WroteRequestInfo) {
+			t.wroteMs.Store(time.Since(t.start).Milliseconds())
+		},
+		GotFirstResponseByte: func() {
+			t.firstByteMs.Store(time.Since(t.start).Milliseconds())
+		},
+	}
+	return httptrace.WithClientTrace(ctx, trace), t
+}
+
 // callPhoneRPCBudget is callPhoneRPCWithMeta with an explicit budget, which a
 // script uses to keep a step inside its own time limit.
 func (a *App) callPhoneRPCBudget(ctx context.Context, action string, params map[string]any, caller rpcCaller, leaseTTLMs, budgetMs int64) (json.RawMessage, error) {
@@ -143,9 +193,16 @@ func (a *App) callPhoneRPCBudget(ctx context.Context, action string, params map[
 	if budgetMs > phoneBudgetMs {
 		client = a.longHTTPClient
 	}
-	_, body, lerr := a.link.call(ctx, client, a.localRPCURL, http.MethodPost, payload)
+	inFlight := a.rpcInFlight.Add(1)
+	defer a.rpcInFlight.Add(-1)
+	traceCtx, trace := newRPCTransportTrace(ctx)
+	_, body, lerr := a.link.call(traceCtx, client, a.localRPCURL, http.MethodPost, payload)
 	if lerr != nil {
-		return nil, linkPhoneError(lerr)
+		pe := linkPhoneError(lerr)
+		log.Printf("[RPC] %s action=%s elapsed_ms=%d conn_ms=%d wrote_ms=%d header_ms=%d sent=%t in_flight=%d",
+			pe.Code, safeRPCAction(action), time.Since(trace.start).Milliseconds(),
+			trace.connMs.Load(), trace.wroteMs.Load(), trace.firstByteMs.Load(), lerr.sent, inFlight)
+		return nil, pe
 	}
 	var rpcResp struct {
 		OK        bool            `json:"ok"`

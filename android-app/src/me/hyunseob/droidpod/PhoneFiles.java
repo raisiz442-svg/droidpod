@@ -309,6 +309,7 @@ final class PhoneFiles {
         if (Prefs.isPaused(ctx)) {
             return jsonError(503, "paused", "DroidPod is paused on the phone.");
         }
+        if (!TakeControl.enterAgent(ctx)) return jsonError(409, "owner_control", "The owner has control.");
         try {
             LocalLink.FileFrame parsed = LocalLink.decodeFileFrame(frame);
             JSONObject meta = new JSONObject(new String(parsed.metaJson, StandardCharsets.UTF_8));
@@ -366,6 +367,8 @@ final class PhoneFiles {
             return jsonError(status, e.code, e.getMessage());
         } catch (Exception e) {
             return jsonError(400, "bad_request", "Invalid upload frame.");
+        } finally {
+            TakeControl.exitAgent();
         }
     }
 
@@ -374,6 +377,7 @@ final class PhoneFiles {
         if (Prefs.isPaused(ctx)) {
             return jsonError(503, "paused", "DroidPod is paused on the phone.");
         }
+        if (!TakeControl.enterAgent(ctx)) return jsonError(409, "owner_control", "The owner has control.");
         try {
             JSONObject req = new JSONObject(new String(body, StandardCharsets.UTF_8));
             String caller = req.optString("caller_id", "");
@@ -399,6 +403,8 @@ final class PhoneFiles {
             return jsonError(500, "internal_error", "Could not encode file download.");
         } catch (Exception e) {
             return jsonError(400, "bad_request", "Invalid download request.");
+        } finally {
+            TakeControl.exitAgent();
         }
     }
 

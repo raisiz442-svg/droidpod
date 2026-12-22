@@ -129,6 +129,25 @@ From the repository root, run `./android-app/test.sh` for JVM and local link tes
 Run `./android-app/test-robolectric.sh` for the activity and service tests. The second
 command also requires Maven and the Android build prerequisites below.
 
+### Checking AMOLED black screen on a phone
+
+Test on Android 13 and a newer release. Use a harmless app that counts taps and shows
+the result of a swipe. Record the panel with a second camera to catch brief flashes.
+
+1. Start the curtain under **Settings → Display**. Check the standby label, the agent
+   name during control and the new position after 30 seconds. Repeat with the normal
+   control indicator off. A local single tap should leave the counter unchanged.
+2. Send a coordinate tap, double tap, swipe, hold-and-drag and pinch. Check the target
+   app after each. Rotate during a gesture and verify that a local tap near each edge
+   stays on the curtain. Double-tap locally to exit, then verify access still works.
+3. Repeat captures with the curtain up. Check for no flash even on failure. Expect
+   `unsupported` on Android 13. On Android 14+, verify the full-screen app image and
+   coordinate mapping, then open a keyboard or dialog and verify capture is refused.
+4. In separate sessions, press Volume Down twice, lock the phone, let it sleep, open
+   a protected app and stop the service. Check that the curtain stays off on return.
+   The shortcut must leave access paused until the owner resumes it. Check that the
+   previous hardware shortcut setting still applies after exit.
+
 ## Build from source
 
 Requirements: Go (the version in [`tsfunnel/go.mod`](../tsfunnel/go.mod); older toolchains download it

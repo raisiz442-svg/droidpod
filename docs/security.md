@@ -23,7 +23,7 @@ DroidPod gives whoever holds a token the ability to operate your phone. Treat it
 - **Bounded requests.** The server limits request bodies to 64 KB for OAuth and 1 MB for MCP.
   It allows 30 seconds to receive a body, 10 seconds to read HTTP/1.x headers and 10 seconds for TLS
   handshake I/O. Certificate lookup has its own timeout and may outlast the socket deadline.
-  The server accepts up to 256 open connections. In Public Funnel mode each HTTP/2
+  The server accepts up to 256 open connections. In both network modes each HTTP/2
   connection can carry up to eight concurrent streams. Across both protocols the server runs at most 256
   request handlers at once. Idle connections close after 2 minutes. The server imposes no overall time
   limit on the MCP event stream or running tool calls.
@@ -107,6 +107,17 @@ DroidPod gives whoever holds a token the ability to operate your phone. Treat it
   Revoke All and Pause close the approval page; the app offers Revoke All while any owner browser is
   signed in, and manages policies and saved scripts directly on the phone. Agents cannot open DroidPod's
   own address on the phone (`protected_ui`).
+- **[Take Control](setup.md#take-control).** A signed-in owner can explicitly
+  take over an unlocked phone from a separate browser. A remembered owner
+  session grants this ability too. Signing in directly on `/take` with a pairing
+  code or passkey starts a 30-day owner session for both Take Control and script
+  approvals. Using it does not extend the expiry. The viewer can see the pairing code, change
+  settings in DroidPod, and use apps and notifications protected from agents.
+  Android still enforces the lock screen, capture consent and secure windows.
+  Only the active viewer receives private frames. Agent reads, inputs, scripts
+  and notification webhooks stay blocked across disconnects until the owner
+  explicitly returns control. An invitation or an MCP token cannot grant
+  viewer access. Revoke All also removes registered passkeys on the phone.
 
 **What protects your data on the phone**
 
@@ -117,13 +128,13 @@ DroidPod gives whoever holds a token the ability to operate your phone. Treat it
   settings once, preserving additions, exceptions and the switch state. You can remove any copied rule.
   Agents cannot launch protected apps, read or capture their screens, interact with them, or read or
   answer their notifications. Blocked app calls return `blocked_app`.
-  A change counts at once, also for notifications that are already showing. Agents cannot make one: the
-  list is edited only on the phone, where DroidPod's own screen refuses remote input. The system UI, the
+  A change counts at once, also for notifications that are already showing. Only the owner
+  can edit the list in DroidPod, either locally or through Take Control. The system UI, the
   home screen and the current keyboard cannot be protected, because they are part of every screen and
   protecting one would block the whole phone. A protected app also shows up outside its own windows, and the
   guard follows it there as far as it can tell: text of its notifications is left out of the tree of the
   notification shade, the lock screen and heads-up banners (`hidden_protected` counts the rows), and a
-  screenshot is refused while the text of such a notification is visible (`blocked_notification`; its icon
+  screenshot requested by an agent is refused while the text of such a notification is visible (`blocked_notification`; its icon
   in the status bar alone does not count), and while a widget or another view of the app, or a large preview
   named after it such as its card on the recents screen, is showing (`blocked_app`). A screen that holds too
   much to check all of it is not captured either (`screenshot_failed`).

@@ -132,6 +132,8 @@ final class ActivityLog {
                 return ctx.getString(R.string.activity_tool_open_url);
             case "phone_release":
                 return ctx.getString(R.string.activity_tool_release);
+            case "phone_notification_action":
+                return ctx.getString(R.string.activity_tool_notification_action);
             case "phone_reply_notification":
                 return ctx.getString(R.string.activity_tool_reply_notification);
             case "phone_read_list":

@@ -220,6 +220,7 @@ func (a *App) handleVerify(w http.ResponseWriter, r *http.Request) {
 	}
 	const starIcon = `<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 17.27 18.18 21l-1.64-7.03L22 9.24l-7.19-.61L12 2 9.19 8.63 2 9.24l5.46 4.73L5.82 21z"/></svg>`
 	body := `<p>` + esc(cat.T("device_approved_body")) + `</p>` +
+		`<p class="star"><a href="/take#setup">` + esc(cat.T("take_setup")) + `</a></p>` +
 		`<p class="star"><a href="https://github.com/HyunSeob/droidpod" target="_blank" rel="noopener noreferrer">` +
 		starIcon + esc(cat.T("device_approved_star")) + `</a></p>`
 	devicePage(w, 200, cat, cat.T("device_approved_title"), body)

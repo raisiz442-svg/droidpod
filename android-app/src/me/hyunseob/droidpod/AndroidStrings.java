@@ -34,6 +34,7 @@ final class AndroidStrings implements UiStrings {
     private static int stringRes(Key key) {
         switch (key) {
             case SETUP_STEP_NOTIFICATIONS_TITLE: return R.string.setup_step_notifications_title;
+            case ACCESSIBILITY_UNBOUND_TITLE: return R.string.accessibility_unbound_title;
             case SETUP_STEP_ACCESSIBILITY_TITLE: return R.string.setup_step_accessibility_title;
             case SETUP_STEP_NOTIFICATION_ACCESS_TITLE: return R.string.setup_step_notification_access_title;
             case SETUP_STEP_NOTIFICATION_ACCESS_UNBOUND_TITLE: return R.string.setup_step_notification_access_unbound_title;
@@ -111,6 +112,7 @@ final class AndroidStrings implements UiStrings {
             case CLIENTS_NONE: return R.string.clients_none;
             case CLIENTS_CONNECTED_COUNT: return R.string.clients_connected_count;
             case CLIENTS_CONNECTED_WITH_NAMES: return R.string.clients_connected_with_names;
+            case CLIENTS_PASSKEYS: return R.string.clients_passkeys;
             case CLIENTS_OWNER_SESSIONS: return R.string.clients_owner_sessions;
             case WEBHOOK_BADGE_OFF: return R.string.webhook_badge_off;
             case WEBHOOK_BADGE_ON: return R.string.webhook_badge_on;

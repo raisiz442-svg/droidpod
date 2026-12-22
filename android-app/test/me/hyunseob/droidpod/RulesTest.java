@@ -197,14 +197,17 @@ final class RulesTest {
 
     private static void issues() {
         BridgeState ok = BridgeState.update(bs -> reset(bs));
-        Check.eq("", codes(StatusIssues.collect(ok, true, true, true, true, true, NOW)), "nothing to report when all is well");
+        Check.eq("", codes(StatusIssues.collect(ok, true, true, true, true, true, true, NOW)), "nothing to report when all is well");
         Check.eq("accessibility_disabled,notification_listener_disabled,battery_optimization_active,post_notifications_denied",
-                codes(StatusIssues.collect(ok, false, false, false, false, false, NOW)), "the four checks, in order");
+                codes(StatusIssues.collect(ok, false, false, false, false, false, false, NOW)), "the four checks, in order");
+        Check.eq("accessibility_unavailable",
+                codes(StatusIssues.collect(ok, false, null, true, true, true, true, NOW)),
+                "cannot read the setting, so do not claim the owner disabled it");
         Check.eq("notification_listener_unbound",
-                codes(StatusIssues.collect(ok, true, false, true, true, true, NOW)),
+                codes(StatusIssues.collect(ok, true, true, false, true, true, true, NOW)),
                 "granted but not connected is its own issue");
         Check.eq("",
-                codes(StatusIssues.collect(ok, true, true, false, true, true, NOW)),
+                codes(StatusIssues.collect(ok, true, true, true, false, true, true, NOW)),
                 "revoked but still connected works, so nothing to report");
         BridgeState bad = BridgeState.update(bs -> {
             bs.tsKeyExpired = true;
@@ -213,7 +216,7 @@ final class RulesTest {
             bs.recentBackgroundKillNotice = "stopped";
             bs.setupError = "funnel off";
         });
-        List<StatusIssues.Issue> got = StatusIssues.collect(bad, true, true, true, true, true, NOW);
+        List<StatusIssues.Issue> got = StatusIssues.collect(bad, true, true, true, true, true, true, NOW);
         Check.eq("tailscale_key_expired,background_kill_detected,tailscale_setup_incomplete", codes(got),
                 "an expired key is not also reported as expiring");
         Check.eq("stopped", got.get(1).userAction, "the stop notice is passed on as written");
@@ -223,7 +226,7 @@ final class RulesTest {
             bs.tsKeyExpiringSoon = true;
             bs.tsKeyExpiryAt = NOW + 3 * 86400L;
         });
-        got = StatusIssues.collect(soon, true, true, true, true, true, NOW);
+        got = StatusIssues.collect(soon, true, true, true, true, true, true, NOW);
         Check.eq("tailscale_key_expiring_soon", codes(got), "a key about to expire");
         Check.eq("Tailscale node key expires in 3 day(s). Disable key expiry for this device in the Tailscale admin console.",
                 got.get(0).userAction, "with the days left");

@@ -9,6 +9,7 @@ final class ControlScreenHold {
     private final PhoneAccessibilityService service;
     private PowerManager.WakeLock lock;
     private long generation;
+    private boolean ownerHold;
 
     ControlScreenHold(PhoneAccessibilityService service) {
         this.service = service;
@@ -26,6 +27,11 @@ final class ControlScreenHold {
 
     synchronized void sent(long ticket, long ttlMs) {
         acquire(ticket, ttlMs, true);
+    }
+
+    synchronized void ownerSent(long ticket, long ttlMs) throws BridgeException {
+        TakeControl.requireViewer(service);
+        if (acquire(ticket, ttlMs, true)) ownerHold = true;
     }
 
     // A pause, revoke, screen-off or service stop invalidates an in-flight request even after resume.
@@ -46,6 +52,7 @@ final class ControlScreenHold {
                 display.setReferenceCounted(false);
                 lock = display;
             }
+            ownerHold = false;
             lock.acquire(Math.min(ttlMs, MAX_MS));
             return true;
         } catch (RuntimeException unavailable) {
@@ -66,9 +73,10 @@ final class ControlScreenHold {
     synchronized void checkWindow(String packageName) {
         if (lock == null) return;
         try {
-            if (!lock.isHeld() || !allowed()
-                    || (Prefs.sensitiveGuardEnabled(service) && Prefs.sensitiveApps(service).covers(packageName))
-                    || service.sensitiveOnScreen() != null) {
+            if (!lock.isHeld() || !allowed()) {
+                cancel();
+            } else if (!ownerHold && ((Prefs.sensitiveGuardEnabled(service)
+                    && Prefs.sensitiveApps(service).covers(packageName)) || service.sensitiveOnScreen() != null)) {
                 cancel();
             }
         } catch (RuntimeException unavailable) {
@@ -78,6 +86,7 @@ final class ControlScreenHold {
 
     synchronized void cancel() {
         generation++;
+        ownerHold = false;
         if (lock == null) return;
         try {
             if (lock.isHeld()) lock.release();

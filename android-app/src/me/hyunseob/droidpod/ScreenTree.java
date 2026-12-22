@@ -175,7 +175,12 @@ final class ScreenTree {
      * stays where it is on screen.
      */
     static N buildTree(AccessibilityNodeInfo root, boolean[] truncated, int[] hidden) {
-        long deadline = SystemClock.uptimeMillis() + PhoneAccessibilityService.CAPTURE_BUDGET_MS;
+        return buildTree(root, truncated, hidden, Long.MAX_VALUE);
+    }
+
+    static N buildTree(AccessibilityNodeInfo root, boolean[] truncated, int[] hidden, long limit) {
+        if (PhoneAccessibilityService.isProtectedNode(root)) return new N();
+        long deadline = Math.min(SystemClock.uptimeMillis() + PhoneAccessibilityService.CAPTURE_BUDGET_MS, limit);
         N top = describe(root);
         ArrayDeque<Object[]> queue = new ArrayDeque<>();
         queue.add(new Object[] {top, 0});
@@ -285,7 +290,12 @@ final class ScreenTree {
 
     /** The nodes of root's window that become lines of the tree, in the order they are on screen. */
     static List<N> lines(AccessibilityNodeInfo root, boolean onlyInteractive, boolean[] truncated, int[] hidden) {
-        N top = buildTree(root, truncated, hidden);
+        return lines(root, onlyInteractive, truncated, hidden, Long.MAX_VALUE);
+    }
+
+    static List<N> lines(AccessibilityNodeInfo root, boolean onlyInteractive, boolean[] truncated, int[] hidden,
+            long limit) {
+        N top = buildTree(root, truncated, hidden, limit);
         mergeLabels(top);
         selectLines(top, onlyInteractive);
         List<N> flat = new ArrayList<>();

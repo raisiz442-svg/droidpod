@@ -70,6 +70,12 @@ public class BridgeService extends Service {
         return t;
     });
     private BroadcastReceiver powerReceiver;
+    private final AccessibilityMonitor accessibility = new AccessibilityMonitor(this);
+
+    static void accessibilityChanged() {
+        BridgeService service = instance;
+        if (service != null) service.accessibility.refresh();
+    }
     /** Launches tsfunnel, reads what it prints and tells it when the network changes. */
     final TsSupervisor supervisor = new TsSupervisor(this);
     /** Runs what tsfunnel asks for over the local RPC link. */
@@ -204,11 +210,13 @@ public class BridgeService extends Service {
         InputPauseGuard.setPaused(app, paused);
         Log.i(TAG, "paused=" + paused);
         if (paused) {
+            TakeControl.freeze();
             PhoneAccessibilityService.releaseScreenHold();
             PhoneAccessibilityService.hideOverlayNow();
             LegacyScreenCapture.release(app);
             PhoneAccessibilityService.clearScreenshotsNow();
             FileTransferStore.shared().clear();
+            NotificationBridgeService.clearActions(null);
             Updater.cancelAgentUpdate(null);
         }
         BridgeService svc = instance;
@@ -269,6 +277,7 @@ public class BridgeService extends Service {
         Prefs.webhookUrl(this);
         refreshPowerAndDataState(this);
         checkRecentBackgroundKill();
+        accessibility.start();
         if (Prefs.isPaused(this)) postStatus();
         supervisor.registerNetworkCallback();
         registerPowerReceivers();
@@ -291,6 +300,7 @@ public class BridgeService extends Service {
                 @Override
                 public void onReceive(Context context, Intent intent) {
                     if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
+                        PhoneAccessibilityService.dismissBlackScreenNow();
                         PhoneAccessibilityService.releaseScreenHold();
                         PhoneAccessibilityService.clearScreenshotsNow();
                         return;
@@ -454,10 +464,16 @@ public class BridgeService extends Service {
                     params.put(RpcDispatcher.PARAM_CALLER_ID, req.optString("caller_id", ""));
                     long leaseTtlMs = Math.max(0L, req.optLong("lease_ttl_ms", 0L));
                     // Reject an old script even before the control sync reaches Go.
-                    JSONObject result = req.has("script_epoch")
-                            && req.getLong("script_epoch") != InputPauseGuard.capture(this).epoch
-                            ? BridgeException.guarded("paused", "DroidPod was paused on the phone.").toJson(true)
-                            : rpc.dispatch(action, params, SystemClock.uptimeMillis() + budget, callerName, leaseTtlMs);
+                    Diagnostics.RpcTrace trace = Diagnostics.beginRpc(action, budget);
+                    JSONObject result;
+                    try {
+                        result = req.has("script_epoch")
+                                && req.getLong("script_epoch") != InputPauseGuard.capture(this).epoch
+                                ? BridgeException.guarded("paused", "DroidPod was paused on the phone.").toJson(true)
+                                : rpc.dispatch(action, params, SystemClock.uptimeMillis() + budget, callerName, leaseTtlMs);
+                    } finally {
+                        trace.finish(this);
+                    }
                     resp.put("ok", true);
                     resp.put("result", result);
                     // tsfunnel passes it on to the client, next to a result.
@@ -617,6 +633,7 @@ public class BridgeService extends Service {
 
     @Override
     public void onDestroy() {
+        TakeControl.freeze();
         running = false;
         if (instance == this) instance = null;
         BridgeState.update(bs -> {
@@ -625,6 +642,7 @@ public class BridgeService extends Service {
             bs.clientCount = -1;
             bs.funnelReady = false;
         });
+        PhoneAccessibilityService.dismissBlackScreenNow();
         PhoneAccessibilityService.releaseScreenHold();
         LegacyScreenCapture.release(this);
         PhoneAccessibilityService.clearScreenshotsNow();
@@ -637,6 +655,7 @@ public class BridgeService extends Service {
             }
             powerReceiver = null;
         }
+        accessibility.stop();
         monitorScheduler.shutdownNow();
         supervisor.restartTsProcess();
         try {

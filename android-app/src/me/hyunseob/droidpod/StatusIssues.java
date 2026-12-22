@@ -26,13 +26,20 @@ final class StatusIssues {
     static List<Issue> collect(
             BridgeState st,
             boolean accessibilityEnabled,
+            Boolean accessibilityConfigured,
             boolean notifListenerEnabled,
             boolean notifListenerGranted,
             boolean batteryOptIgnored,
             boolean postNotifsGranted,
             long nowSeconds) {
         List<Issue> issues = new ArrayList<>();
-        if (!accessibilityEnabled) {
+        if (!accessibilityEnabled && Boolean.TRUE.equals(accessibilityConfigured)) {
+            issues.add(new Issue("accessibility_unbound",
+                    "DroidPod is enabled in Accessibility but not connected. Wait a moment. If it stays disconnected, ask the owner to turn DroidPod off and back on in Accessibility settings."));
+        } else if (!accessibilityEnabled && accessibilityConfigured == null) {
+            issues.add(new Issue("accessibility_unavailable",
+                    "DroidPod is disconnected and could not read its Accessibility setting. Ask the owner to check it on the phone."));
+        } else if (!accessibilityEnabled) {
             issues.add(new Issue("accessibility_disabled",
                     "Enable DroidPod under Settings > Accessibility (on Android 13+, first open App info > menu > Allow restricted settings)."));
         }

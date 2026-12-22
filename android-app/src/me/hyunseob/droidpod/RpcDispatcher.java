@@ -36,10 +36,10 @@ final class RpcDispatcher {
     static final String PARAM_CALLER_ID = "_caller_id";
     private static final Set<String> MUTATING = new HashSet<>(Arrays.asList(
             "click", "type", "clipboard", "files", "scroll", "drag", "pinch", "key", "global_action", "open_app",
-            "open_url", "reply_notification", "read_list", "update"));
+            "open_url", "notification_action", "reply_notification", "read_list", "update"));
     private static final Set<String> OVERLAY_ACTIONS = new HashSet<>(Arrays.asList(
             "get_tree", "screenshot", "wait", "click", "type", "clipboard", "scroll", "drag", "pinch", "key", "global_action",
-            "open_app", "open_url", "read_list", "update"));
+            "open_app", "open_url", "notification_action", "read_list", "update"));
 
     /** Actions that capture or touch whatever is on screen right now. */
     private static final Set<String> SCREEN_INPUTS = new HashSet<>(Arrays.asList(
@@ -102,7 +102,7 @@ final class RpcDispatcher {
      * can tell "nothing happened" from "something may have happened".
      */
     JSONObject dispatch(String action, JSONObject p, long deadline, String callerName, long leaseTtlMs) {
-        if (InputPauseGuard.attached() || !MUTATING.contains(action)) {
+        if (InputPauseGuard.attached() || (!MUTATING.contains(action) && !"take_input".equals(action))) {
             return dispatchOnce(action, p, deadline, callerName, leaseTtlMs);
         }
         InputPauseGuard.begin(ctx);
@@ -114,6 +114,28 @@ final class RpcDispatcher {
     }
 
     private JSONObject dispatchOnce(String action, JSONObject p, long deadline, String callerName, long leaseTtlMs) {
+        if (action.startsWith("take_")) {
+            return TakeControl.dispatch(ctx, action, p, deadline, inputLock);
+        }
+        if ("pairing_code".equals(action)) return dispatchAgent(action, p, deadline, callerName, leaseTtlMs);
+        // No agent read or write may straddle a change of owner, including actions
+        // outside the screen lease and inputs still running after a client timeout.
+        if (!TakeControl.enterAgent(ctx)) {
+            if ("status".equals(action) && !Prefs.isPaused(ctx)) {
+                try {
+                    return new JSONObject().put("take_blocked", true);
+                } catch (org.json.JSONException ignored) { }
+            }
+            return BridgeException.guarded("owner_control", "The owner has control.").toJson(true);
+        }
+        try {
+            return dispatchAgent(action, p, deadline, callerName, leaseTtlMs);
+        } finally {
+            TakeControl.exitAgent();
+        }
+    }
+
+    private JSONObject dispatchAgent(String action, JSONObject p, long deadline, String callerName, long leaseTtlMs) {
         boolean mutating = MUTATING.contains(action);
         // phone_files list/get stay behind phone:control (MUTATING contract), but read
         // files without touching the screen so they never block screen inputs or evict
@@ -142,7 +164,7 @@ final class RpcDispatcher {
             try {
                 result = dispatchInner(action, p, deadline);
             } catch (BridgeException e) {
-                result = failure(e, p, mutating);
+                result = failure(e, p, mutating, deadline);
             } catch (Throwable t) {
                 Log.e(TAG, "RPC " + action + " failed", t);
                 result = BridgeException.failed("internal_error", String.valueOf(t)).toJson(mutating);
@@ -175,7 +197,7 @@ final class RpcDispatcher {
             try {
                 result = dispatchInner(action, p, deadline);
             } catch (BridgeException e) {
-                result = failure(e, p, true);
+                result = failure(e, p, true, deadline);
             } catch (Throwable t) {
                 // An unexpected failure mid-action says nothing about delivery.
                 Log.e(TAG, "RPC " + action + " failed", t);
@@ -219,23 +241,29 @@ final class RpcDispatcher {
 
     private void finishOverlay(PhoneAccessibilityService ax, JSONObject result, long leaseTtlMs) {
         String code = result != null ? result.optString("error_code", "") : "";
-        if ("blocked_app".equals(code) || "paused".equals(code) || "protected_ui".equals(code)
-                || LegacyScreenCapture.consentPending() || ax.sensitiveOnScreen() != null) {
+        if ("paused".equals(code) || LegacyScreenCapture.consentPending() || ax.sensitiveOnScreen() != null) {
             ax.screenHold.cancel();
             ax.hideOverlay();
+            return;
+        }
+        // A refused target (e.g. open_app) may never have appeared on screen.
+        // Cancelling its indicator must not uncover the owner's current app.
+        if ("blocked_app".equals(code) || "protected_ui".equals(code)) {
+            ax.screenHold.cancel();
+            ax.hideIndicator();
             return;
         }
         ax.overlayActionEnd(leaseTtlMs);
     }
 
-    private JSONObject failure(BridgeException e, JSONObject p, boolean mutating) {
+    private JSONObject failure(BridgeException e, JSONObject p, boolean mutating, long deadline) {
         JSONObject out = e.toJson(mutating);
         PhoneAccessibilityService ax = PhoneAccessibilityService.instance;
         if (!p.optBoolean("return_tree", true)) {
             out.remove("screen");
         } else if (e.attachScreen && ax != null && !out.has("screen")) {
             try {
-                out.put("screen", ax.captureAfterFailure(p));
+                out.put("screen", ax.captureAfterFailure(p, deadline));
             } catch (Exception ignored) {
             }
         }
@@ -424,6 +452,7 @@ final class RpcDispatcher {
             PowerManager pm = (PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
             BridgeService.refreshPowerAndDataState(ctx);
             boolean accessibilityEnabled = ax != null;
+            Boolean accessibilityConfigured = accessibilityEnabled ? Boolean.TRUE : AccessibilityMonitor.configured(ctx);
             boolean notifListenerEnabled = NotificationBridgeService.instance != null;
             boolean notifListenerGranted = NotificationBridgeService.isGranted(ctx);
             boolean batteryOptIgnored = pm != null && pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
@@ -440,6 +469,9 @@ final class RpcDispatcher {
             out.put("network_mode", Prefs.networkMode(ctx));
             out.put("mcp_url", st.mcpUrl);
             out.put("accessibility_enabled", accessibilityEnabled);
+            if (!accessibilityEnabled && accessibilityConfigured != null) {
+                out.put("accessibility_configured", accessibilityConfigured);
+            }
             out.put("notification_listener_enabled", notifListenerEnabled);
             // Only in the granted-but-not-connected state, so the normal
             // response is unchanged; enabled keeps meaning "tools work".
@@ -452,20 +484,22 @@ final class RpcDispatcher {
             out.put("post_notifications_granted", postNotifsGranted);
             out.put("screen_on", pm != null && pm.isInteractive());
             LockScreen.describe(ctx, out);
+            boolean sensitiveActive;
             if (ax != null) {
-                ax.fillStatus(out);
+                sensitiveActive = ax.fillStatus(out);
             } else {
                 out.put("foreground_package", PhoneAccessibilityService.lastPackage);
+                sensitiveActive = Prefs.sensitiveGuardEnabled(ctx)
+                        && Prefs.sensitiveApps(ctx).covers(PhoneAccessibilityService.lastPackage);
             }
             boolean guard = Prefs.sensitiveGuardEnabled(ctx);
             out.put("sensitive_guard", guard);
             // Says only that a protected app is up, never what it shows.
-            out.put("sensitive_app_active", ax != null
-                    ? ax.sensitiveOnScreen() != null
-                    : guard && Prefs.sensitiveApps(ctx).covers(PhoneAccessibilityService.lastPackage));
+            out.put("sensitive_app_active", sensitiveActive);
             if (inputLock.isLocked()) out.put("busy_with", "phone_" + busyWith);
 
-            JSONArray issues = collectStatusIssues(accessibilityEnabled, notifListenerEnabled,
+            JSONArray issues = collectStatusIssues(accessibilityEnabled, accessibilityConfigured,
+                    notifListenerEnabled,
                     notifListenerGranted, batteryOptIgnored, postNotifsGranted);
             if (issues.length() > 0) out.put("issues", issues);
 
@@ -494,10 +528,9 @@ final class RpcDispatcher {
         // path stays untouched. Same guards as the screenshot case below.
         if ("screenshot".equals(action) && LegacyScreenCapture.isLegacy()) {
             if (ax == null) {
-                throw BridgeException.notSent("accessibility_disabled",
-                        "The DroidPod accessibility service is not enabled on the phone.");
+                throw AccessibilityMonitor.disconnected(ctx);
             }
-            ax.guardScreen(true);
+            ax.guardScreen(true, deadline);
             ax.guardPixels();
             return ax.takeLegacyScreenshotBase64(p);
         }
@@ -542,8 +575,9 @@ final class RpcDispatcher {
                     Math.max(1000L, deadline - SystemClock.uptimeMillis() - 1000L));
         }
 
-        if ("get_notifications".equals(action) || "reply_notification".equals(action)) {
-            boolean reply = "reply_notification".equals(action);
+        if ("get_notifications".equals(action) || "reply_notification".equals(action)
+                || "notification_action".equals(action)) {
+            boolean input = !"get_notifications".equals(action);
             NotificationBridgeService ns = NotificationBridgeService.instance;
             if (ns == null) {
                 if (NotificationBridgeService.isGranted(ctx)) {
@@ -551,19 +585,21 @@ final class RpcDispatcher {
                             + "connected the listener. Right after an update this can take a moment. "
                             + "If it stays, turn Notification access for DroidPod off and on again "
                             + "on the phone.";
-                    throw reply ? BridgeException.notSent("notification_listener_unbound", msg)
+                    throw input ? BridgeException.notSent("notification_listener_unbound", msg)
                             : BridgeException.failed("notification_listener_unbound", msg);
                 }
                 String msg = "Notification access is not enabled for DroidPod on the phone.";
-                throw reply ? BridgeException.notSent("notification_listener_disabled", msg)
+                throw input ? BridgeException.notSent("notification_listener_disabled", msg)
                         : BridgeException.failed("notification_listener_disabled", msg);
             }
-            if (reply) return ns.reply(p, p.optString(PARAM_CALLER_ID, ""));
+            String client = p.optString(PARAM_CALLER_ID, "");
+            if ("reply_notification".equals(action)) return ns.reply(p, client);
+            if ("notification_action".equals(action)) return ns.actions.send(ns, ax, p, client, deadline);
             PhoneAccessibilityService.validateOptions(p, NOTIFICATIONS_KEYS, false, "phone_notifications", null);
             return ns.getNotifications(
                     p.optString("package_filter", ""),
                     PhoneAccessibilityService.boundedInt(p, "limit", 30, 1, 100, false),
-                    p.optBoolean("only_replyable", false));
+                    p.optBoolean("only_replyable", false), client);
         }
 
         if ("files".equals(action)) {
@@ -571,22 +607,21 @@ final class RpcDispatcher {
         }
 
         if (ax == null) {
-            throw BridgeException.notSent("accessibility_disabled",
-                    "The DroidPod accessibility service is not enabled on the phone.");
+            throw AccessibilityMonitor.disconnected(ctx);
         }
 
         // Reading the tree of DroidPod's own screen is allowed (the pairing code
         // is redacted); capturing its pixels or operating it is not.
         boolean readsTree = "get_tree".equals(action) || "wait".equals(action) || "find".equals(action);
         if (readsTree || SCREEN_INPUTS.contains(action)) {
-            ax.guardScreen(!readsTree);
+            ax.guardScreen(!readsTree, deadline);
         }
 
         if ("get_tree".equals(action)) {
-            return ax.getTree(p);
+            return ax.getTree(p, deadline);
         }
         if ("find".equals(action)) {
-            return ax.find(p);
+            return ax.find(p, deadline);
         }
         if ("screenshot".equals(action)) {
             ax.guardPixels();
@@ -761,7 +796,7 @@ final class RpcDispatcher {
         if (ax != null) {
             // startActivity only queues the launch; say whether the app really came up.
             out.put("launched", ax.waitForForeground(targetPkg, until(openWaitEnd(p, timeoutMs, deadline))));
-            ax.finishAction(out, before, SystemClock.uptimeMillis(), p);
+            ax.finishAction(out, before, SystemClock.uptimeMillis(), p, deadline);
         }
         return out;
     }
@@ -848,10 +883,10 @@ final class RpcDispatcher {
                     && settleMode != PhoneAccessibilityService.SettleMode.NONE;
             if (waitPkg != null) {
                 ax.finishLink(out, before, p, waitPkg, waitPkg.equals(handlerPkg),
-                        openWaitEnd(p, timeoutMs, deadline));
+                        openWaitEnd(p, timeoutMs, deadline), deadline);
             } else {
                 if (waitChange) ax.waitForChange(before, PhoneAccessibilityService.changeWaitMs(settleMode));
-                ax.finishAction(out, before, SystemClock.uptimeMillis(), p);
+                ax.finishAction(out, before, SystemClock.uptimeMillis(), p, deadline);
             }
         }
         return out;
@@ -868,12 +903,13 @@ final class RpcDispatcher {
 
     private static JSONArray collectStatusIssues(
             boolean accessibilityEnabled,
+            Boolean accessibilityConfigured,
             boolean notifListenerEnabled,
             boolean notifListenerGranted,
             boolean batteryOptIgnored,
             boolean postNotifsGranted) throws Exception {
         JSONArray issues = new JSONArray();
-        for (StatusIssues.Issue issue : StatusIssues.collect(BridgeState.get(), accessibilityEnabled,
+        for (StatusIssues.Issue issue : StatusIssues.collect(BridgeState.get(), accessibilityEnabled, accessibilityConfigured,
                 notifListenerEnabled, notifListenerGranted, batteryOptIgnored, postNotifsGranted,
                 System.currentTimeMillis() / 1000L)) {
             issues.put(new JSONObject().put("code", issue.code).put("user_action", issue.userAction));

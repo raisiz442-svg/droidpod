@@ -133,10 +133,10 @@ var activityCodes = func() map[string]bool {
 		"no_scroll_area", "node_disabled", "not_editable", "not_replyable", "not_scrollable", "not_visible",
 		"notification_changed", "notification_gone", "notification_listener_disabled",
 		"notification_listener_unbound", "obscured",
-		"operation_id_conflict", "out_of_bounds", "paused", "protected_ui", "reached_end", "request_cancelled", "revoked",
+		"operation_id_conflict", "out_of_bounds", "owner_control", "paused", "protected_ui", "reached_end", "request_cancelled", "revoked",
 		"save_failed", "save_unconfirmed", "screen_off", "screenshot_consent", "screenshot_failed", "screenshot_timeout", "script_changed", "script_delete_failed",
 		"script_disabled", "script_not_approved", "script_not_found", "script_policy_blocked",
-		"script_save_failed", "set_text_failed", "stale_node", "stale_screenshot", "storage_permission_required", "unknown_action", "unknown_selection", "unknown_tool",
+		"script_save_failed", "set_text_failed", "stale_input", "stale_node", "stale_screenshot", "storage_error", "storage_permission_required", "unknown_action", "unknown_selection", "unknown_tool",
 		"unsupported", "update_agents_off", "update_cancelled", "update_check_failed", "update_not_official",
 		"update_permission_missing", "update_running", "wait_timeout", "wake_failed", activityOtherCode,
 	} {

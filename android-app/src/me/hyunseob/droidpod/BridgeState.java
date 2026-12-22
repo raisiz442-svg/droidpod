@@ -110,6 +110,8 @@ final class BridgeState {
     final String clientNames;
     /** Browsers signed in to the owner pages (script approvals), as last reported by tsfunnel; -1 while it cannot be asked. */
     final int ownerSessionCount;
+    final int passkeyCount;
+    final boolean takeBlocked;
     /** Paired clients as last reported by tsfunnel. Never modified once it is here. */
     final List<ConnectedClient> connectedClients;
     /** When the pairing lockout ends, in SystemClock.elapsedRealtime() time, or 0 while pairing is open. Wrong codes on the consent page lock pairing for everyone, so the app shows it and offers to lift it. */
@@ -187,6 +189,8 @@ final class BridgeState {
         clientCount = e.clientCount;
         clientNames = e.clientNames;
         ownerSessionCount = e.ownerSessionCount;
+        passkeyCount = e.passkeyCount;
+        takeBlocked = e.takeBlocked;
         connectedClients = e.connectedClients;
         pairingLockedUntilElapsed = e.pairingLockedUntilElapsed;
         pairingFailures = e.pairingFailures;
@@ -247,6 +251,8 @@ final class BridgeState {
         int clientCount = -1;
         String clientNames = "";
         int ownerSessionCount = -1;
+        int passkeyCount;
+        boolean takeBlocked;
         List<ConnectedClient> connectedClients = Collections.<ConnectedClient>emptyList();
         long pairingLockedUntilElapsed = 0L;
         int pairingFailures = 0;
@@ -308,6 +314,8 @@ final class BridgeState {
             clientCount = s.clientCount;
             clientNames = s.clientNames;
             ownerSessionCount = s.ownerSessionCount;
+            passkeyCount = s.passkeyCount;
+            takeBlocked = s.takeBlocked;
             connectedClients = s.connectedClients;
             pairingLockedUntilElapsed = s.pairingLockedUntilElapsed;
             pairingFailures = s.pairingFailures;

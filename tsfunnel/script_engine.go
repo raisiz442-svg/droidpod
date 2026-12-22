@@ -850,7 +850,7 @@ func (s *scriptRun) install() error {
 			// Reject a stray options argument instead of dropping it.
 			maxArgs := 2
 			switch action {
-			case "status", "get_tree", "drag", "list_apps", "get_notifications", "reply_notification", "read_list":
+			case "status", "get_tree", "drag", "list_apps", "get_notifications", "reply_notification", "notification_action", "read_list":
 				maxArgs = 1
 			}
 			if len(call.Arguments) > maxArgs {
@@ -998,9 +998,10 @@ func (s *scriptRun) install() error {
 		"apps": phone("apps", "list_apps", false, func(call goja.FunctionCall) map[string]any {
 			return s.selectorArg("apps", false, call.Argument(0), "query", false)
 		}, nil),
-		"notifications":     phone("notifications", "get_notifications", false, firstObj("notifications", false), nil),
-		"replyNotification": phone("replyNotification", "reply_notification", true, firstObj("replyNotification", true), nil),
-		"readList":          phone("readList", "read_list", true, firstObj("readList", true), nil),
+		"notifications":      phone("notifications", "get_notifications", false, firstObj("notifications", false), nil),
+		"notificationAction": phone("notificationAction", "notification_action", true, firstObj("notificationAction", true), nil),
+		"replyNotification":  phone("replyNotification", "reply_notification", true, firstObj("replyNotification", true), nil),
+		"readList":           phone("readList", "read_list", true, firstObj("readList", true), nil),
 		// readField runs in JS. Give it only checked own data properties,
 		// without inherited defaults or getters from Object.prototype.
 		"__readFieldOptions": func(call goja.FunctionCall) goja.Value {

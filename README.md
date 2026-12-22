@@ -36,6 +36,7 @@ Try these prompts with a paired agent. The examples depend on the apps and accou
 | Ask your agent | What happens on Android |
 | --- | --- |
 | “What did I miss while I was away?” | The agent reads recent notifications and summarizes them. |
+| “Use the Open button on the report download.” | It checks the active notification and [sends the selected button](docs/tools.md#notification-buttons) without opening the shade. |
 | “Reply to Mina that I’ll be ten minutes late.” | It uses the notification’s inline reply if the app offers one. |
 | “Find tonight’s reservation and send the address to Family.” | It reads the booking, switches to the chat app and sends the details. |
 | “Compare the two coupons and show me the total before I order.” | It checks the cart and reports the discounted price. |
@@ -135,6 +136,16 @@ and can request a screenshot when it needs visual context.
 
 [See the architecture and build instructions](docs/development.md)
 
+## Take Control
+
+When a task needs your input, ask the agent for a Take Control link or open
+`/take` on your phone’s DroidPod HTTPS host. Sign in on a personal browser,
+check the requesting client and take over the actual Android screen. You can
+tap, swipe, enter text and explicitly return control. The signed-in owner can
+also operate DroidPod and apps protected from agents. Android’s lock screen
+and capture restrictions still apply. Closing the tab keeps agents blocked.
+[Set up a passkey and learn how to reconnect](docs/setup.md#take-control).
+
 ## Security and privacy
 
 - **Use a dedicated phone.** An agent with control access can read messages, operate apps
@@ -147,10 +158,21 @@ and can request a screenshot when it needs visual context.
 - **Keep screen on while controlling** is on by default in **Settings**. Each control action can
   hold an already unlocked display on for up to 30 seconds. Only a successful input renews
   the timer; reads and failed inputs do not. **Pause**, revoking access, screen-off, or a
-  protected app appearing in any window releases the hold. This does not unlock the phone
+  protected app appearing in any window releases an agent’s hold. Owner inputs
+  can hold the display for up to 15 seconds in protected apps too. This does not unlock the phone
   or change the system timeout.
+- **AMOLED black screen** (Android 13+). Tap **Start** in **Settings → Display** to put
+  DroidPod in the background and cover the display in black. A dim, moving label shows
+  who has control or that the phone is on standby. Double-tap to uncover the display
+  without pausing. Press Volume Down twice within 0.4 seconds to uncover it and pause
+  remote access. This shortcut is enabled for the session even if the Home switch is off.
+  The screen can still sleep. Screen-off, locking, Pause, revocation, a protected app or
+  service shutdown ends the session. Only the owner can start another one.
+  The phone remains unlocked. Android can still show system UI, and a touch
+  at the exact start point of a remote gesture can reach the app during that gesture.
+  [Screenshot availability](docs/tools.md#amoled-black-screen) depends on the Android version.
 - **Stop access from the phone.** **Pause** blocks requests across restarts.
-  **Revoke All** removes paired clients and invalidates their tokens.
+  **Revoke All** removes paired clients, invalidates their tokens, signs out owner browsers and removes registered passkeys from DroidPod.
 - **See what agents did.** **Recent activity** on the Home tab lists tool calls, results and access
   changes, without screen content, typed text, app names or links. The record stays on the phone.
 - **Choose what to protect.** Sensitive App Guard is on by default and covers only your rules under
@@ -162,8 +184,9 @@ and can request a screenshot when it needs visual context.
   Pausing blocks further input, but cannot undo an action already sent to Android.
   The shortcut is off by default. DroidPod declares its ability to request key events, so older
   Android versions may warn about observing keys even when the shortcut is off. DroidPod only
-  requests events when enabled, ignores other keys and never consumes them. Delivery with the
-  screen off is not guaranteed. Test it on your device and keep the on-screen **Pause** as a fallback.
+  requests events while this setting or AMOLED black screen is active, ignores other keys
+  and never consumes them. Delivery with the screen off is not guaranteed. Test it on your
+  device and keep the on-screen **Pause** as a fallback.
 - **Webhooks are optional.** Enabling one sends notification content to the destination you configure.
 - **Updates come from GitHub Releases.** DroidPod checks for a new version once a day and installs it
   from the app, or when an agent with control access asks for it. It accepts only a newer DroidPod
@@ -174,7 +197,7 @@ and can request a screenshot when it needs visual context.
 | Guide | Contents |
 | --- | --- |
 | [Setup and troubleshooting](docs/setup.md) | Permissions, Tailscale policy, client setup, Device Flow and updates |
-| [MCP tools](docs/tools.md) | All 23 tools, selectors, list reading, scripts, screen trees, action results and safety checks |
+| [MCP tools](docs/tools.md) | All 26 tools, selectors, list reading, scripts, screen trees, action results and safety checks |
 | [Notification webhook](docs/webhook.md) | App filters, payloads and signature verification |
 | [Security and privacy](docs/security.md) | OAuth scopes, pairing, token lifetime and data protection |
 | [Development](docs/development.md) | Architecture, tests, APK builds, signing and releases |
@@ -207,6 +230,13 @@ MCP Registry: `io.github.HyunSeob/droidpod`
 [![HyunSeob/droidpod MCP server](https://glama.ai/mcp/servers/HyunSeob/droidpod/badges/score.svg)](https://glama.ai/mcp/servers/HyunSeob/droidpod)
 
 ## Star History
+
+<a href="https://trendshift.io/repositories/412730?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-412730" target="_blank" rel="noopener noreferrer">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://trendshift.io/api/badge/trendshift/repositories/412730/daily?language=Java&amp;theme=dark">
+    <img src="https://trendshift.io/api/badge/trendshift/repositories/412730/daily?language=Java" alt="HyunSeob/droidpod | Trendshift" width="250" height="55">
+  </picture>
+</a>
 
 <a href="https://www.star-history.com/#HyunSeob/droidpod&amp;Date">
   <picture>

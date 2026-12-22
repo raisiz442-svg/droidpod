@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -28,6 +29,7 @@ import (
 
 	"tailscale.com/client/local"
 	"tailscale.com/ipn"
+	"tailscale.com/ipn/ipnstate"
 	"tailscale.com/ipn/localapi"
 	"tailscale.com/net/netmon"
 	"tailscale.com/tsnet"
@@ -72,9 +74,14 @@ func parseMode(raw string) (string, error) {
 }
 
 type App struct {
-	mu        sync.Mutex
-	statePath string
-	state     PersistedState
+	take            takeControl
+	takeSTUN        string
+	takeTailnetOnly bool
+	takeStatus      func(context.Context) (*ipnstate.Status, error)
+	passkeyFlows    map[string]passkeyFlow
+	mu              sync.Mutex
+	statePath       string
+	state           PersistedState
 	// stateReadOnly is set when the state file exists but could neither be
 	// read nor moved aside. Nothing is written over it.
 	stateReadOnly bool
@@ -87,6 +94,7 @@ type App struct {
 	httpClient *http.Client
 	// longHTTPClient waits for the actions with a longer budget (read_list).
 	longHTTPClient *http.Client
+	rpcInFlight    atomic.Int64
 
 	// pairingCode returns the 6-digit code currently shown in the Android app.
 	// It is looked up on every approval so rotating it in the app takes effect
@@ -264,10 +272,15 @@ func newApp(stateDir, localRPCURL, localSecret string) *App {
 	a.scripts = newScriptStore(filepath.Join(stateDir, scriptsFileName), func() time.Time { return a.now() })
 	a.activity = newActivityLog(filepath.Join(stateDir, activityFileName), func() time.Time { return a.now() })
 	a.pairingCode = a.fetchPairingCode
-	a.webhooks = newWebhookSender(a.isPaused)
+	a.webhooks = newWebhookSender(func() bool { return a.isPaused() || a.take.blocked() })
+	a.webhooks.take = &a.take
 	a.lease = newScreenLease(func() time.Time { return a.now() })
 	a.net = newNetworkManager(func() time.Time { return a.now() })
 	a.loadState()
+	if a.state.TakeBlocked || os.Getenv("DROIDPOD_TAKE_BLOCKED") == "1" {
+		a.take.epoch.Store(1)
+		a.state.TakeBlocked = true
+	}
 	return a
 }
 
@@ -321,12 +334,21 @@ func (a *App) authenticateBearer(r *http.Request) (rpcCaller, bool) {
 	return caller, true
 }
 
-func (a *App) checkBearer(r *http.Request) bool {
-	_, ok := a.authenticateBearer(r)
-	return ok
-}
-
 func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if r.URL.Path == "/take" || strings.HasPrefix(r.URL.Path, "/take/") {
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "same-origin")
+		switch {
+		case strings.HasPrefix(r.URL.Path, "/take/auth/"):
+			a.handlePasskey(w, r)
+		case strings.HasPrefix(r.URL.Path, "/take/api/"):
+			a.handleTakeAPI(w, r)
+		default:
+			a.handleTakeView(w, r)
+		}
+		return
+	}
 	if r.Method == http.MethodOptions {
 		setCORS(w)
 		w.WriteHeader(http.StatusNoContent)
@@ -491,6 +513,11 @@ func main() {
 		log.Fatalf("tsnet.LocalClient failed: %v", err)
 	}
 
+	app.takeTailnetOnly = mode == modeTailnet
+	app.takeStatus = lc.Status
+	if mode == modeFunnel {
+		app.takeSTUN = "stun:stun.cloudflare.com:3478"
+	}
 	app.net.setRebind(func(ctx context.Context) error {
 		return triggerLocalRebind(ctx, lc)
 	})
@@ -562,7 +589,7 @@ func main() {
 // instead of exiting, which would tear the tsnet node down every few seconds.
 func listenFunnel(srv *tsnet.Server, lc *local.Client) net.Listener {
 	lastMsg := ""
-	cfg := funnelTLSConfig(lc.GetCertificate)
+	cfg := publicTLSConfig(lc.GetCertificate)
 	for {
 		ln, err := srv.ListenFunnel("tcp", ":443", tsnet.FunnelTLSConfig(cfg))
 		if err == nil {
@@ -597,7 +624,7 @@ func listenTailnet(srv *tsnet.Server, lc *local.Client) net.Listener {
 			err = fmt.Errorf("could not switch Funnel off: %w", err)
 		} else {
 			var ln net.Listener
-			if ln, err = srv.ListenTLS("tcp", ":443"); err == nil {
+			if ln, err = tailnetHTTPS(srv, lc); err == nil {
 				emit("TAILNET_LISTENING")
 				return ln
 			}
@@ -608,6 +635,29 @@ func listenTailnet(srv *tsnet.Server, lc *local.Client) net.Listener {
 		}
 		time.Sleep(5 * time.Second)
 	}
+}
+
+// tsnet.ListenTLS has no ALPN option. Keep its prerequisites and private
+// listener, and supply the same certificate callback with HTTP/2 enabled.
+// Never bind the underlying socket on a physical network interface.
+func tailnetHTTPS(srv *tsnet.Server, lc *local.Client) (net.Listener, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	st, err := srv.Up(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if st.CurrentTailnet == nil || !st.CurrentTailnet.MagicDNSEnabled {
+		return nil, errors.New("tsnet: you must enable MagicDNS in the DNS page of the admin panel to proceed. See https://tailscale.com/s/https")
+	}
+	if len(st.CertDomains) == 0 {
+		return nil, errors.New("tsnet: you must enable HTTPS in the admin panel to proceed. See https://tailscale.com/s/https")
+	}
+	ln, err := srv.Listen("tcp", ":443")
+	if err != nil {
+		return nil, err
+	}
+	return tls.NewListener(ln, publicTLSConfig(lc.GetCertificate)), nil
 }
 
 // disableFunnel removes every Funnel permission from the node's serve config.

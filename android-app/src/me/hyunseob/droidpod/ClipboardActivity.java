@@ -123,8 +123,7 @@ public final class ClipboardActivity extends Activity {
             PhoneAccessibilityService ax = PhoneAccessibilityService.instance;
             if (request.cancelled || SystemClock.uptimeMillis() >= request.deadline) return;
             if (Prefs.isPaused(this)) throw BridgeException.guarded("paused", "DroidPod is paused on the phone.");
-            if (ax == null) throw BridgeException.notSent("accessibility_disabled",
-                    "The DroidPod accessibility service is not enabled on the phone.");
+            if (ax == null) throw AccessibilityMonitor.disconnected(this);
             ax.guardScreen(false); // This activity itself is now in front.
             ax.guardInput(false);
             request.result = readFocused(this);

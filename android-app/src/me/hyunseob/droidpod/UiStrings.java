@@ -20,6 +20,7 @@ import org.w3c.dom.NodeList;
 interface UiStrings {
     enum Key {
         SETUP_STEP_NOTIFICATIONS_TITLE("setup_step_notifications_title"),
+        ACCESSIBILITY_UNBOUND_TITLE("accessibility_unbound_title"),
         SETUP_STEP_ACCESSIBILITY_TITLE("setup_step_accessibility_title"),
         SETUP_STEP_NOTIFICATION_ACCESS_TITLE("setup_step_notification_access_title"),
         SETUP_STEP_NOTIFICATION_ACCESS_UNBOUND_TITLE("setup_step_notification_access_unbound_title"),
@@ -98,6 +99,7 @@ interface UiStrings {
         CLIENTS_CONNECTED_COUNT("clients_connected_count"),
         CLIENTS_CONNECTED_WITH_NAMES("clients_connected_with_names"),
         CLIENTS_OWNER_SESSIONS("clients_owner_sessions"),
+        CLIENTS_PASSKEYS("clients_passkeys"),
         WEBHOOK_BADGE_OFF("webhook_badge_off"),
         WEBHOOK_BADGE_ON("webhook_badge_on"),
         WEBHOOK_BADGE_PAUSED("webhook_badge_paused"),

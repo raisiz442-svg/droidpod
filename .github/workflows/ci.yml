@@ -27,6 +27,9 @@ jobs:
       - name: Check translations
         run: python3 scripts/check-i18n.py
 
+      - name: Test the Take Control viewer
+        run: node --test tsfunnel/take_view.test.mjs
+
       - name: Test the release rules
         run: python3 scripts/test_release_bump.py
 

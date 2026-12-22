@@ -14,5 +14,5 @@
   {"format":"compact","package":"com.example.chat","tree_package":"com.android.systemui","screen_on":true,"is_locked":false,"ime_visible":false,"windows":[{"type":"system","package":"com.android.systemui","title":"Lock screen","bounds":[0,0,320,470]}],"truncated":false,"node_count":1}
     [5001] TextView "Swipe up to unlock" [0,0,320,40]
 == an app window without content
-  {"format":"compact","package":"com.example.chat","screen_on":true,"is_locked":false,"ime_visible":false,"windows":[{"type":"app","title":"Empty","bounds":[0,0,320,470]}],"truncated":false,"node_count":0,"error":"no_active_window"}
+  {"format":"compact","package":"com.example.chat","screen_on":true,"is_locked":false,"ime_visible":false,"windows":[{"type":"app","bounds":[0,0,320,470]}],"truncated":false,"node_count":0,"error":"no_active_window"}
     (no lines)

@@ -415,8 +415,8 @@ const (
 	ownerSessionPrefix = "os_"
 )
 
-// OwnerSessionRecord is one browser the owner signed in with: by entering
-// the pairing code on a consent page or an approval page. Times are Unix ms.
+// OwnerSessionRecord is one browser signed in by the owner with a private
+// pairing code or a registered passkey. Times are Unix ms.
 type OwnerSessionRecord struct {
 	CreatedAt  int64  `json:"created_at"`
 	LastUsedAt int64  `json:"last_used_at"`
@@ -480,8 +480,8 @@ func (a *App) unlessRevoked(gen uint64, fn func()) bool {
 }
 
 // issueOwnerSession starts an owner session and sets its cookie on w. It is
-// called only after the pairing code was checked, and on a consent page only
-// when the owner ticked remember_owner. The caller runs it in unlessRevoked,
+// called after a pairing code or passkey was verified. On a consent page only
+// issue one if the owner ticked remember_owner. The caller runs it in unlessRevoked,
 // so a racing Revoke All cannot be outlived by a newly minted session.
 func (a *App) issueOwnerSession(w http.ResponseWriter, r *http.Request, label string) {
 	if a.isPaused() {

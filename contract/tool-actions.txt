@@ -6,10 +6,10 @@
 # screen: none, read or control. Anything but none takes the screen lease in
 #         tsfunnel and shows the control indicator on the phone.
 # action: "-" for a tool that runs in tsfunnel instead of being one phone
-#         action (the script tools). Such a tool is listed for read-only
-#         tokens and checks the scope of each step it runs; its screen
-#         column is the lease it takes for a control token (a read-only
-#         token takes a read lease).
+#         action. Script tools check the scope of each step and take a
+#         read lease for a read-only token. A handoff invitation requires
+#         control scope but does not dispatch or journal a phone input.
+phone_request_control | - | yes | none
 phone_status | status | no | none
 phone_get_tree | get_tree | no | read
 phone_screenshot | screenshot | no | read
@@ -28,6 +28,7 @@ phone_global_action | global_action | yes | control
 phone_open_app | open_app | yes | control
 phone_open_url | open_url | yes | control
 phone_release | release | no | none
+phone_notification_action | notification_action | yes | control
 phone_reply_notification | reply_notification | yes | none
 phone_read_list | read_list | yes | control
 phone_update | update | yes | control
