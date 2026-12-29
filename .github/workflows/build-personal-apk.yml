@@ -43,12 +43,14 @@ concurrency:
   group: build-personal-apk
   cancel-in-progress: false
 
+env:
+  # Gradle retries transient repository errors (including HTTP 429) after 10s and 20s.
+  GRADLE_OPTS: -Dorg.gradle.internal.repository.initial.backoff=10000
+
 jobs:
   build:
     if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
-    env:
-      ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -83,12 +85,13 @@ jobs:
             echo "RELEASE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           fi
 
-      - name: Check version, i18n, and MCP schema consistency
+      - name: Check version, i18n, viewer, and release rules
         if: ${{ github.event_name == 'push' || inputs.run_tests }}
         run: |
           python3 scripts/bump-version.py --check
           python3 scripts/check-i18n.py
-          python3 scripts/check-mcp-schema.py
+          node --test tsfunnel/take_view.test.mjs
+          python3 scripts/test_release_bump.py
 
       - uses: actions/setup-go@v7
         with:
@@ -130,13 +133,15 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "25"
           cache: maven
           cache-dependency-path: android-app/test-robolectric/pom.xml
 
       - name: Test app code on the JVM
         if: ${{ github.event_name == 'push' || inputs.run_tests }}
         run: ./android-app/test.sh
+
+      - uses: gradle/actions/setup-gradle@v6
 
       - uses: android-actions/setup-android@v4
         with:
@@ -160,48 +165,63 @@ jobs:
         if: ${{ github.event_name == 'push' || inputs.run_tests }}
         run: ./android-app/test-robolectric.sh
 
-      - name: Decode personal release keystore
+      # Gradle runs third-party plugins, so neither the signing key nor passwords
+      # are present in this step.
+      - name: Build unsigned APK(s)
+        run: |
+          set -euo pipefail
+          mkdir -p unsigned
+          version=$(grep -oE 'android:versionName="[^"]+"' android-app/AndroidManifest.xml | head -n 1 | cut -d'"' -f2)
+          short_sha=$(git rev-parse --short HEAD)
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "SHORT_SHA=$short_sha" >> "$GITHUB_ENV"
+
+          mv tsfunnel/libtsfunnel-arm64-v8a.so tsfunnel/libtsfunnel.so
+          SIGN=no TARGET_ABI=arm64-v8a ./android-app/build.sh
+          mv android-app/build/outputs/apk/release/droidpod-release-unsigned.apk "unsigned/arm64-v8a.apk"
+
+          if [ "${{ inputs.build_arm32 }}" = "true" ]; then
+            mv tsfunnel/libtsfunnel-armeabi-v7a.so tsfunnel/libtsfunnel.so
+            SIGN=no TARGET_ABI=armeabi-v7a ./android-app/build.sh
+            mv android-app/build/outputs/apk/release/droidpod-release-unsigned.apk "unsigned/armeabi-v7a.apk"
+          fi
+
+          rm -f tsfunnel/libtsfunnel.so
+
+      # The only step that sees the personal release signing key.
+      - name: Sign personal APK(s)
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           if [ -z "${ANDROID_KEYSTORE_B64:-}" ]; then
             echo "::error::ANDROID_KEYSTORE_B64 secret is not configured."
             exit 1
           fi
-          printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode > "$RUNNER_TEMP/release.keystore"
-          echo "KEYSTORE_PATH=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
+          export KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$KEYSTORE_PATH"' EXIT
+          (umask 077 && printf '%s' "$ANDROID_KEYSTORE_B64" | base64 --decode > "$KEYSTORE_PATH")
+          unset ANDROID_KEYSTORE_B64
 
-      - name: Build and sign personal APK(s)
-        env:
-          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
           mkdir -p dist
-          version=$(grep -oE 'android:versionName="[^"]+"' android-app/AndroidManifest.xml | head -n 1 | cut -d'"' -f2)
-          short_sha=$(git rev-parse --short HEAD)
-          echo "VERSION=$version" >> "$GITHUB_ENV"
-          echo "SHORT_SHA=$short_sha" >> "$GITHUB_ENV"
-
-          cp tsfunnel/libtsfunnel-arm64-v8a.so tsfunnel/libtsfunnel.so
-          TARGET_ABI=arm64-v8a ./android-app/build.sh
-          cp android-app/build/droidpod.apk "dist/droidpod-v${version}.apk"
-
-          if [ "${{ inputs.build_arm32 }}" = "true" ]; then
-            cp tsfunnel/libtsfunnel-armeabi-v7a.so tsfunnel/libtsfunnel.so
-            TARGET_ABI=armeabi-v7a ./android-app/build.sh
-            cp android-app/build/droidpod.apk "dist/droidpod-v${version}-armeabi-v7a.apk"
+          ./android-app/sign.sh "unsigned/arm64-v8a.apk" "dist/droidpod-v${VERSION}.apk"
+          if [ -f "unsigned/armeabi-v7a.apk" ]; then
+            ./android-app/sign.sh "unsigned/armeabi-v7a.apk" "dist/droidpod-v${VERSION}-armeabi-v7a.apk"
           fi
-
-          rm -f tsfunnel/libtsfunnel.so tsfunnel/libtsfunnel-arm64-v8a.so tsfunnel/libtsfunnel-armeabi-v7a.so
           (cd dist && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
-      - name: Verify APK signing certificate
+      - name: Verify APK signing certificate and packaging
         run: |
           set -euo pipefail
-          for apk in dist/*.apk; do
-            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
-          done
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "dist/droidpod-v${VERSION}.apk"
+          python3 scripts/check-apk.py "dist/droidpod-v${VERSION}.apk" arm64-v8a
+          if [ -f "dist/droidpod-v${VERSION}-armeabi-v7a.apk" ]; then
+            "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "dist/droidpod-v${VERSION}-armeabi-v7a.apk"
+            python3 scripts/check-apk.py "dist/droidpod-v${VERSION}-armeabi-v7a.apk" armeabi-v7a
+          fi
 
       - name: Remove keystore from runner
         if: always()

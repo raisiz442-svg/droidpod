@@ -45,6 +45,20 @@ public class DiagnosticsTest {
         return r;
     }
 
+    @Test public void closeFinishesAcceptBeforeTheNextControlPoll() throws Exception {
+        FakeTsfunnel server = new FakeTsfunnel().status(STATUS);
+        try (server) {
+            ControlClient.syncControl(ctx);
+            assertTrue(BridgeState.get().hasListenerSample);
+        }
+        assertFalse(server.acceptThread.isAlive());
+        ControlClient.syncControl(ctx);
+        BridgeState disconnected = BridgeState.get();
+        assertEquals("connect", disconnected.controlResult);
+        assertFalse(disconnected.hasListenerSample);
+        assertTrue(report().contains("Saved sample"));
+    }
+
     @Test public void lastSampleSurvivesControlFailureExitAndNewLaunch() throws Exception {
         TestApp.prefs().edit().putString(Prefs.KEY_UPDATE_FROM, "0.8.1").commit();
         Diagnostics.appStarted(ctx);

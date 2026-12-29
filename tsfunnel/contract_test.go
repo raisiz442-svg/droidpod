@@ -38,6 +38,7 @@ func contractRows(t *testing.T, name string, fields int) [][]string {
 }
 
 func TestToolActionsMatchTheContract(t *testing.T) {
+	app := App{backgroundReplies: true}
 	screens := map[string]screenUse{"none": screenNone, "read": screenRead, "control": screenControl}
 	inputs := map[string]bool{"yes": true, "no": false}
 	listed := map[string]bool{}
@@ -47,6 +48,21 @@ func TestToolActionsMatchTheContract(t *testing.T) {
 		screen, okScreen := screens[row[3]]
 		if !okInput || !okScreen {
 			t.Errorf("%s: input must be yes or no and screen none, read or control: %q", tool, row)
+			continue
+		}
+		if method, ok := strings.CutPrefix(tool, "phone."); ok {
+			if app.needsPhoneScreen(action) != (screen != screenNone) {
+				t.Errorf("%s: script screen lease disagrees with contract %q", tool, row[3])
+			}
+			found := false
+			for _, op := range operations {
+				if op.receiver == "phone" && op.name == method && op.action == action && op.control == input {
+					found = true
+				}
+			}
+			if !found {
+				t.Errorf("unregistered method %s", tool)
+			}
 			continue
 		}
 		if listed[tool] {
@@ -232,7 +248,48 @@ func TestEmbeddedGuideMatchesSkill(t *testing.T) {
 	if guideResourceText != want {
 		t.Fatalf("tsfunnel/guides/guide.md differs from SKILL.md body; keep them in sync")
 	}
-	if strings.TrimSpace(scriptAPIResourceText) == "" {
-		t.Fatal("tsfunnel/guides/script-api.md is empty")
+	if strings.TrimSpace(scriptGuide("")) == "" {
+		t.Fatal("generated script guide is empty")
+	}
+}
+
+func TestWorkflowGuidesMatchReferences(t *testing.T) {
+	refs := filepath.Join("..", "references")
+	for _, dir := range []string{refs, "guides"} {
+		want := map[string]string{}
+		if dir == "guides" {
+			want["guide.md"] = guideResourceText
+			want["migration.md"] = migrationResourceText
+		}
+		for _, g := range workflowGuides {
+			name := strings.TrimPrefix(g.Name, "guide:") + ".md"
+			want[name] = g.Text
+			if dir == refs && (!strings.Contains(guideResourceText, "references/"+name) || !strings.Contains(guideResourceText, g.Name)) {
+				t.Errorf("SKILL.md missing route for %s", g.Name)
+			}
+		}
+		files, err := filepath.Glob(filepath.Join(dir, "*.md"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range files {
+			name := filepath.Base(path)
+			body, ok := want[name]
+			if !ok {
+				t.Errorf("unmapped guide %s", path)
+				continue
+			}
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.TrimSpace(body) == "" || string(raw) != body {
+				t.Errorf("%s is empty or differs from the embedded guide", path)
+			}
+			delete(want, name)
+		}
+		for name := range want {
+			t.Errorf("missing guide %s", filepath.Join(dir, name))
+		}
 	}
 }

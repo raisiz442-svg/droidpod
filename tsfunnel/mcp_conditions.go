@@ -132,11 +132,26 @@ func argumentRules(action string, props map[string]any) []argumentRule {
 		add(screenshotIDCondition, `screenshot_id requires coord_space "screenshot".`)
 	}
 	switch action {
-	case "phone_scripts":
+	case "run":
+		add(alternatives("oneOf", requires("code"), requires("name")), "Supply exactly one of code or name.")
+		add(when(requires("code"), requires("target")), "Inline code requires target.")
+
+		add(when(fieldIs("target", "phone"), without("task_id")), "task_id is for browser work.")
+	case "release", "request_control", "screenshot":
+		keys := []string{"task_id"}
+		if action != "release" {
+			keys = append(keys, "page")
+		}
+		add(when(fieldIs("target", "browser"), requires(keys...)), "Browser requires "+strings.Join(keys, ", ")+".")
+		add(when(fieldIs("target", "phone"), without(keys...)), "Phone cannot take "+strings.Join(keys, ", ")+".")
+		if action == "screenshot" {
+			add(when(fieldIs("target", "browser"), without("max_width", "quality", "grid", "grid_step", "center_x", "center_y", "zoom", "coord_space", "screenshot_id", "crop")), "Browser screenshots do not take phone options.")
+		}
+	case "scripts":
 		operation("list", nil)
 		operation("get", []string{"name"})
-		operation("save", []string{"name", "code"}, "description", "approval_id")
-		operation("delete", []string{"name"}, "approval_id")
+		operation("save", []string{"name", "code", "target"}, "description", "args_schema")
+		operation("delete", []string{"name"})
 	case "files":
 		operation("copy", []string{"source", "destination"}, "filename", "operation_id")
 		operation("write", []string{"filename", "destination", "mime_type", "data_base64", "operation_id"}, "sha256")
@@ -145,16 +160,22 @@ func argumentRules(action string, props map[string]any) []argumentRule {
 	case "clipboard":
 		operation("read", nil)
 		operation("write", []string{"text"})
-	case "screenshot":
+	}
+	if action == "screenshot" {
 		add(when(fieldIs("grid", false), without("grid_step")), "grid_step conflicts with grid:false.")
 		add(when(anyKey("center_x", "center_y", "zoom", "coord_space", "screenshot_id"), requires("center_x", "center_y", "zoom")), "Provide center_x, center_y and zoom together. Put crop coordinates inside crop.")
 		add(when(requires("crop"), without("zoom")), "Use either crop or zoom.")
+	}
+	switch action {
 	case "click":
 		add(when(requires("target"), without("text", "desc", "hint", "text_regex", "res_id", "class", "editable", "clickable", "within", "index")), "Do not mix target with top-level selector keys.")
 		add(when(modifiers, sel), "within and index require a selector key.")
 		add(when(anyKey("x", "y"), requires("x", "y")), "Coordinate clicks need both x and y.")
 		add(when(coordMods, requires("x", "y")), "Use coord_space and screenshot_id with x and y only.")
 		add(alternatives("oneOf", requires("node_id"), requires("target"), sel, requires("x", "y")), "Provide only one target: node_id, a selector, target, or x and y.")
+		add(when(fieldIs("raw", true), requires("x", "y")), "Use raw:true only with x and y.")
+		add(when(fieldIs("raw", true), ifPresent("long_click", false)), "Cannot combine raw:true with long_click:true.")
+		add(when(fieldIs("raw", true), ifPresent("double_click", false)), "Cannot combine raw:true with double_click:true.")
 		add(when(fieldIs("long_click", true), ifPresent("double_click", false)), "Cannot combine long_click and double_click.")
 	case "type":
 		add(when(requires("target"), without("node_id")), "Provide either node_id or target, not both.")
@@ -174,7 +195,11 @@ func argumentRules(action string, props map[string]any) []argumentRule {
 		add(when(anyKey("center_x", "center_y", "coord_space", "screenshot_id"), requires("center_x", "center_y")), "Provide center_x and center_y together.")
 		add(when(requires("node_id"), without("center_x", "center_y")), "Do not combine node_id and center coordinates.")
 	case "key":
+		add(when(fieldIs("key", "paste"), ifPresent("repeat", 1)), "paste cannot be repeated.")
 		add(when(fieldIs("key", "select_all"), ifPresent("repeat", 1)), "select_all cannot be repeated.")
+	case "read_text":
+		add(when(modifiers, sel), "within and index require a selector key.")
+		add(alternatives("oneOf", requires("node_id"), sel), "Give either node_id or a selector.")
 	case "find":
 		add(sel, "Give a selector key, such as text or res_id.")
 	case "wait":

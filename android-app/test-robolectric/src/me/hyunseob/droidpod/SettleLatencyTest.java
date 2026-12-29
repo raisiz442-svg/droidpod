@@ -669,6 +669,76 @@ public class SettleLatencyTest {
     }
 
     @Test
+    public void waitRechecksTheConditionAndStillPollsWithoutEvents() throws Exception {
+        A11y a = new A11y();
+        Node label = Node.of(APP, "android.widget.TextView", 0, 0, 200, 80).text("Loading");
+        a.app("Live", label);
+        long start = SystemClock.uptimeMillis();
+        onTick = () -> {
+            long elapsed = SystemClock.uptimeMillis() - start;
+            if (elapsed < 90) a.service.onAccessibilityEvent(contentEvent());
+            if (elapsed >= 180) label.text("Done");
+        };
+        JSONObject r = a.service.waitFor(new JSONObject().put("text", "Done")
+                .put("timeout_ms", 1000).put("return_tree", false), start + 5000);
+        assertTrue(r.toString(), r.getBoolean("matched"));
+        assertTrue(r.toString(), r.getLong("waited_ms") >= 180);
+    }
+
+    @Test
+    public void waitDoesNotMistakeAMissingWindowForDisappearedText() throws Exception {
+        A11y a = new A11y();
+        a.clear();
+        JSONObject r = a.service.waitFor(new JSONObject().put("text_gone", "Loading")
+                .put("timeout_ms", 0).put("return_tree", false), SystemClock.uptimeMillis() + 5000);
+        assertFalse(r.toString(), r.getBoolean("matched"));
+    }
+
+    @Test
+    public void waitDoesNotConfirmDisappearanceFromAnUnfocusedStatusBar() throws Exception {
+        A11y a = new A11y();
+        a.clear();
+        a.window(AccessibilityWindowInfo.TYPE_SYSTEM, "Status bar", new Rect(0, 0, 320, 30),
+                Node.of("com.android.systemui", "android.widget.TextView", 0, 0, 100, 30).text("12:00"));
+        JSONObject r = a.service.waitFor(new JSONObject().put("text_gone", "Loading")
+                .put("timeout_ms", 0).put("return_tree", false), SystemClock.uptimeMillis() + 5000);
+        assertFalse(r.toString(), r.getBoolean("matched"));
+    }
+
+    @Test
+    public void waitDoesNotConfirmDisappearanceFromAnotherSplitScreenApp() throws Exception {
+        A11y a = new A11y();
+        a.clear();
+        AccessibilityWindowInfo focused = a.window(AccessibilityWindowInfo.TYPE_APPLICATION,
+                "Loading app", new Rect(0, 0, 320, 235), null);
+        shadowOf(focused).setFocused(true);
+        a.window(AccessibilityWindowInfo.TYPE_APPLICATION, "Other", new Rect(0, 235, 320, 470),
+                Node.of("other.app", "android.widget.TextView", 0, 240, 100, 280).text("Ready"));
+        JSONObject r = a.service.waitFor(new JSONObject().put("text_gone", "Loading")
+                .put("timeout_ms", 0).put("return_tree", false), SystemClock.uptimeMillis() + 5000);
+        assertFalse(r.toString(), r.getBoolean("matched"));
+    }
+
+    @Test
+    public void waitCoalescesContentEventsAndHonorsTheOriginalTimeout() throws Exception {
+        A11y a = new A11y();
+        a.app("Live", buttonScreen("Loading", 100));
+        onTick = () -> a.service.onAccessibilityEvent(contentEvent());
+        Diagnostics.RpcTrace trace = Diagnostics.beginRpc("wait", 5000);
+        try {
+            JSONObject r = a.service.waitFor(new JSONObject().put("text", "Done")
+                    .put("timeout_ms", 400).put("return_tree", false), SystemClock.uptimeMillis() + 5000);
+            assertFalse(r.toString(), r.getBoolean("matched"));
+            assertTrue(r.toString(), r.getLong("waited_ms") >= 400);
+            // Polling alone gives six scans. A scan on every tick would give about forty.
+            assertTrue("scans: " + trace.clearCacheCalls, trace.clearCacheCalls > 6 && trace.clearCacheCalls <= 17);
+        } finally {
+            onTick = null;
+            trace.finish(a.service);
+        }
+    }
+
+    @Test
     public void waitForReturnTreeFalseWithExplicitSettleRunsSteadyScreen() throws Exception {
         A11y a = new A11y();
         Node root = buttonScreen("Done", 100);

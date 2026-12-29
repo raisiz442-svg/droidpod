@@ -347,6 +347,9 @@ public class NotificationBridgeService extends NotificationListenerService {
             if (act == null) continue;
             RemoteInput[] inputs = act.getRemoteInputs();
             if (inputs == null || inputs.length == 0 || act.actionIntent == null) continue;
+            // Android 12+ advertises background replies to tsfunnel. Check both
+            // when recording the post and when resolving the live reply key.
+            if (Build.VERSION.SDK_INT >= 31 && act.actionIntent.isActivity()) continue;
             Bundle extras = notif.extras;
             String title = charSeq(extras.getCharSequence(Notification.EXTRA_TITLE));
             String room = charSeq(extras.getCharSequence(Notification.EXTRA_CONVERSATION_TITLE));
@@ -514,7 +517,7 @@ public class NotificationBridgeService extends NotificationListenerService {
             "reply_key", "message", "operation_id", "allow_duplicate")));
 
     public JSONObject reply(JSONObject p, String client) throws Exception {
-        PhoneAccessibilityService.validateOptions(p, REPLY_KEYS, true, "phone_reply_notification", null);
+        PhoneAccessibilityService.validateOptions(p, REPLY_KEYS, true, "phone.replyNotification", null);
         String opId = p.optString("operation_id", "").trim();
         if (opId.isEmpty()) return doReply(p);
 
