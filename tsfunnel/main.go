@@ -574,6 +574,7 @@ func main() {
 			emit("READY Tailnet-only listening on %s/mcp", app.publicBase)
 		} else {
 			emit("READY Funnel listening on %s/mcp", app.publicBase)
+			app.monitorFunnel(watchdogCtx, app.probeFunnel)
 		}
 	}()
 

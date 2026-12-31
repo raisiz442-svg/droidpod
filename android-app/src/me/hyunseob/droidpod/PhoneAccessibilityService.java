@@ -131,6 +131,8 @@ public class PhoneAccessibilityService extends AccessibilityService {
     private volatile long uiRevision;
     private volatile long lastUiEventAt;
     private volatile long lastStructuralEventAt;
+    /** Wakes settleLayout() early when an accessibility event arrives. */
+    private final Object settleLock = new Object();
     // The accessibility thread is the only writer. A window can change
     // and come back between two viewer taps, even with the same package.
     private volatile long ownerLayout;
@@ -325,6 +327,9 @@ public class PhoneAccessibilityService extends AccessibilityService {
             lastUiEventAt = t;
             if ((type & STRUCTURAL_EVENT_MASK) != 0 || isStructuralContentChange(type, event)) {
                 lastStructuralEventAt = t;
+            }
+            synchronized (settleLock) {
+                settleLock.notifyAll();
             }
         }
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
@@ -586,6 +591,18 @@ public class PhoneAccessibilityService extends AccessibilityService {
             Thread.sleep(ms);
         } catch (InterruptedException ignored) {
             Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Waits up to ms, but wakes as soon as an accessibility event arrives. */
+    private void awaitUi(long ms) {
+        if (ms <= 0) return;
+        synchronized (settleLock) {
+            try {
+                settleLock.wait(ms);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
     }
 
@@ -971,10 +988,11 @@ public class PhoneAccessibilityService extends AccessibilityService {
                 }
 
                 long sleepMs;
+                boolean layoutWait;
                 if (allQuiet || churnSettled) {
                     long sinceSample = prevSampleAt == Long.MIN_VALUE ? 0 : Math.max(0, after - prevSampleAt);
                     sleepMs = Math.max(15, pollMs - sinceSample);
-                    sleptForLayout = true;
+                    layoutWait = true;
                 } else {
                     long untilQuiet = quietMs - quietFor;
                     long untilChurn = Math.max(quietMs - structuralQuietFor, churnSettleMs - (after - actionAt));
@@ -984,10 +1002,16 @@ public class PhoneAccessibilityService extends AccessibilityService {
                             : Long.MAX_VALUE;
                     long nextGoal = untilSampleStart > 0 ? Math.min(nextEventGoal, untilSampleStart) : nextEventGoal;
                     sleepMs = Math.min(45, Math.max(15, nextGoal));
+                    layoutWait = false;
                 }
                 sleepMs = Math.min(sleepMs, Math.max(1, end - after));
                 refreshed = false;
-                sleep(sleepMs);
+                long waitStart = now();
+                awaitUi(sleepMs);
+                // An accessibility event wakes awaitUi() early; only a wait that ran
+                // its full interval earns a spaced sample, so a text-only wake cannot
+                // count two back-to-back samples as one poll interval apart.
+                sleptForLayout = layoutWait && (now() - waitStart) >= sleepMs;
             }
         } finally {
             Diagnostics.RpcTrace trace = Diagnostics.currentRpc();
